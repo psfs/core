@@ -86,7 +86,9 @@ docker exec psfs-php-1 php src/bin/psfs psfs:queue:work --queue=<queue_name> --m
 docker exec psfs-php-1 php src/bin/psfs psfs:queue:run-parallel --queue=<queue_name> --workers=2 --stop-when-empty=1
 ```
 
-Redis is the primary queue backend and a file queue (`job.queue.file.path`, default `cache/queue`) is the fallback. If Redis is down when a job is dispatched, or fails later, the job is written to the file queue instead of being lost. `psfs:queue:work` reads Redis first and then the file queue, so jobs parked during an outage are processed once it is over. Redis connections are retried every 5 seconds, and delivery is at-least-once with ordering guaranteed only inside each backend.
+Redis is the primary queue backend and a file queue (`job.queue.file.path`, default `cache/queue`) is the fallback. If Redis is down when a job is dispatched, or fails later, the job is written to the file queue instead of being lost. `psfs:queue:work` reads Redis first and then the file queue, so jobs parked during an outage are processed once it is over. Redis connections are retried every 5 seconds, and ordering is only guaranteed inside each backend. The worker removes a message before running its handler and does not automatically retry or dead-letter a failed job; treat those capabilities as unsupported unless your application implements them explicitly.
+
+For the module job contract, command registration, worker lifecycle and current failure/retry behavior, see [Queues and parallelism](./queues-and-parallelism.md).
 
 
 ### 3.2 Swoole runtime
@@ -279,6 +281,7 @@ keeps the translation catalogue in the session, so it reads it from the catalogu
 ## 6) Related references
 
 - [DTO Validation Engine](./dto-validation.md)
+- [Queues and parallelism](./queues-and-parallelism.md)
 - [Propel Workflow](./propel-workflow.md)
 - [PHP compatibility](./php-compatibility.md)
 - [Security policy](../SECURITY.md)

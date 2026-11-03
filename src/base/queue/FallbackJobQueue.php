@@ -7,8 +7,9 @@ use PSFS\base\Logger;
 /**
  * Writes to the primary queue and falls back to the secondary one when the primary fails at runtime.
  * Consuming drains the primary first and then the secondary, so jobs parked during an outage are
- * processed once it is over instead of being stranded. Delivery is at-least-once and the order is
- * only guaranteed inside each backend.
+ * processed once it is over instead of being stranded. Ordering is only guaranteed inside each
+ * backend. Messages are removed on dequeue; the worker does not automatically requeue a job when
+ * its handler throws.
  */
 class FallbackJobQueue implements JobQueueInterface
 {
