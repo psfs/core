@@ -40,6 +40,7 @@ trait StructureTrait
             "Api",
             "Config",
             "Controller",
+            "DTO",
             "Models",
             "Public",
             "Templates",

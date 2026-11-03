@@ -45,10 +45,22 @@ trait GeneratorDocumentRootTrait
                 self::writeGeneratorOutput($output, $quiet, $filename . ' already exists');
                 continue;
             }
+            $templatePath = 'generator/html/' . $template . '.html.twig';
+            if ('agents' === $template) {
+                $templatePath = 'generator/html/agents.md.twig';
+            }
             $text = Template::getInstance()->dump(
-                'generator/html/' . $template . '.html.twig',
+                $templatePath,
                 ['PSFS_AS_VENDOR' => PSFS_AS_VENDOR]
             );
+            if ('agents' === $template && file_exists($target)) {
+                $existingInstructions = file_get_contents($target);
+                if (false === $existingInstructions) {
+                    self::writeGeneratorOutput($output, $quiet, 'Could not read the existing ' . $filename);
+                    continue;
+                }
+                $text = self::mergeManagedAgentContext($existingInstructions, $text);
+            }
             if (!FileHelper::writeFileAtomic($target, $text)) {
                 self::writeGeneratorOutput($output, $quiet, 'Can\t create the file ' . $filename);
                 continue;
@@ -76,7 +88,34 @@ trait GeneratorDocumentRootTrait
             'humans' => 'humans.txt',
             'robots' => 'robots.txt',
             'docker' => '..' . DIRECTORY_SEPARATOR . 'docker-compose.yml',
+            'agents' => '..' . DIRECTORY_SEPARATOR . 'AGENTS.md',
         ];
+    }
+
+    private static function mergeManagedAgentContext(string $existing, string $generated): string
+    {
+        $startMarker = '<!-- BEGIN PSFS AGENT CONTEXT -->';
+        $endMarker = '<!-- END PSFS AGENT CONTEXT -->';
+        $start = strpos($existing, $startMarker);
+        $end = strpos($existing, $endMarker);
+
+        if (
+            1 === substr_count($existing, $startMarker)
+            && 1 === substr_count($existing, $endMarker)
+            && false !== $start
+            && false !== $end
+            && $end > $start
+        ) {
+            $end += strlen($endMarker);
+            return substr($existing, 0, $start) . rtrim($generated) . substr($existing, $end);
+        }
+
+        if ('' === $existing) {
+            return $generated;
+        }
+
+        $separator = str_ends_with($existing, "\n") ? "\n" : "\n\n";
+        return $existing . $separator . rtrim($generated) . "\n";
     }
 
     private static function ensureBaseLocaleExists(): void

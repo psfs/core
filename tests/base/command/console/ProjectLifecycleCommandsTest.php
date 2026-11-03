@@ -44,7 +44,36 @@ class ProjectLifecycleCommandsTest extends TestCase
 
         $this->assertSame(0, $exitCode, $tester->getDisplay());
         $this->assertFileExists($path . DIRECTORY_SEPARATOR . 'index.php');
+        $agentInstructionsPath = dirname($path) . DIRECTORY_SEPARATOR . 'AGENTS.md';
+        $this->assertFileExists($agentInstructionsPath);
+        $agentInstructions = file_get_contents($agentInstructionsPath);
+        $this->assertIsString($agentInstructions);
+        $this->assertStringContainsString('REST endpoints', $agentInstructions);
+        $this->assertStringContainsString('DTO/', $agentInstructions);
         $this->assertStringContainsString('Document root generated at ' . $path, $tester->getDisplay());
+    }
+
+    public function testCreateRootPreservesAndRefreshesItsManagedAgentInstructions(): void
+    {
+        $path = $this->root . DIRECTORY_SEPARATOR . 'html';
+        GeneratorHelper::createDir($path);
+        $agentInstructionsPath = dirname($path) . DIRECTORY_SEPARATOR . 'AGENTS.md';
+        file_put_contents($agentInstructionsPath, "# Project instructions\n\nKeep this custom instruction.\n");
+        $tester = new CommandTester(new CreateDocumentRootCommand());
+
+        $firstExitCode = $tester->execute(['path' => $path]);
+        $firstInstructions = file_get_contents($agentInstructionsPath);
+        $secondExitCode = $tester->execute(['path' => $path]);
+        $secondInstructions = file_get_contents($agentInstructionsPath);
+
+        $this->assertSame(0, $firstExitCode, $tester->getDisplay());
+        $this->assertSame(0, $secondExitCode, $tester->getDisplay());
+        $this->assertIsString($firstInstructions);
+        $this->assertIsString($secondInstructions);
+        $this->assertStringContainsString('Keep this custom instruction.', $secondInstructions);
+        $this->assertSame(1, substr_count($secondInstructions, '<!-- BEGIN PSFS AGENT CONTEXT -->'));
+        $this->assertSame(1, substr_count($secondInstructions, '<!-- END PSFS AGENT CONTEXT -->'));
+        $this->assertStringContainsString('REST endpoints', $secondInstructions);
     }
 
     public function testDeployRegeneratesRootCacheAndRoutes(): void
