@@ -8,6 +8,7 @@ These conventions describe application modules under `src/<Module>/`. Do not con
 ```text
 <Module>/
 ├── Api/
+├── Command/
 ├── Config/
 ├── Controller/
 ├── Doc/
@@ -33,6 +34,10 @@ Both folders expose HTTP services through PSFS routes. The router discovers PHP 
 
 - `Config/` contains persistence configuration and schema definitions. The SQL schema is Propel XML and declares database tables, columns, keys, and relationships. When the optional PSFS NoSQL package is used, its JSON schema describes that separate persistence path; follow that package's conventions.
 - `Models/` contains Propel-generated data classes. Each model has a model class, a query class, and a table map. Use Propel's query API instead of handwritten SQL when the operation is supported by Propel. Update the source schema and regenerate generated classes; do not hand-edit generated base classes.
+
+## Console commands: `Command/`
+
+Register module-specific commands in `Command/`. These are entry points for work invoked from the console; keep their business rules in `Services/` so the logic remains reusable and independently testable.
 
 ## Domain and data exchange: `Services/` and `DTO/`
 

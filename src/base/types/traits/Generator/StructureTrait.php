@@ -38,6 +38,7 @@ trait StructureTrait
         Logger::log("Generating structure");
         $paths = [
             "Api",
+            "Command",
             "Config",
             "Controller",
             "DTO",

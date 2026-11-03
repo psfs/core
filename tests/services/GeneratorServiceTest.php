@@ -74,6 +74,7 @@ class GeneratorServiceTest extends TestCase
             self::assertSame(1, $report['api-files']['runs']);
             self::assertDirectoryExists($modulePath . DIRECTORY_SEPARATOR . 'Models');
             self::assertDirectoryExists($modulePath . DIRECTORY_SEPARATOR . 'DTO');
+            self::assertDirectoryExists($modulePath . DIRECTORY_SEPARATOR . 'Command');
         } finally {
             putenv('PSFS_GENERATOR_PROFILE');
             GeneratorProfile::reset();
