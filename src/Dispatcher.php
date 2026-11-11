@@ -19,6 +19,7 @@ use PSFS\base\Router;
 use PSFS\base\Security;
 use PSFS\base\Singleton;
 use PSFS\base\types\helpers\EventHelper;
+use PSFS\base\types\helpers\AdminWhitelistHelper;
 use PSFS\base\types\helpers\I18nHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\RequestHelper;
@@ -90,6 +91,7 @@ class Dispatcher extends Singleton
         );
 
         try {
+            AdminWhitelistHelper::assertRequestAllowed($targetUri);
             if ($this->config->isConfigured()) {
                 return $this->runConfiguredRequest($targetUri);
             }

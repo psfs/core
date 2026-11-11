@@ -69,6 +69,7 @@ class Config
         'platform.name', // Platform name
         'restricted', // Restrict the web access
         'admin.login', // Enable web login for admin
+        'admin.whitelist', // Comma-separated exact IP allowlist for /admin routes
         'poweredBy', // Show PoweredBy header customized
         'author', // Author for auto generated files
         'author.email', // Author email for auto generated files
