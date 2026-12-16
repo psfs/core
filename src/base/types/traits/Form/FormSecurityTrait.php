@@ -50,6 +50,7 @@ trait FormSecurityTrait
      * @var
      */
     protected $crfs;
+    private $csrfSubmissionProcessed = false;
 
     /**
      * @return Form
@@ -102,7 +103,12 @@ trait FormSecurityTrait
     public function isValid()
     {
         $valid = true;
+        $isPost = $this->isPostMethod();
         [$tokenField, $tokenKeyField] = $this->resolveCsrfFieldNames();
+        if ($isPost && $this->csrfSubmissionProcessed) {
+            $this->setError($tokenField, t('Invalid form'));
+            return false;
+        }
         // Check crfs token
         if (!$this->existsFormToken($tokenField)) {
             $this->setError($tokenField, t('Invalid form'));
@@ -117,6 +123,14 @@ trait FormSecurityTrait
                 list($field, $valid) = $this->checkFieldValidation($field, $key);
             }
         }
+
+        if ($isPost) {
+            // A submitted token is single-use. Issue the next token now so a
+            // re-rendered form can be submitted again after field errors.
+            $this->csrfSubmissionProcessed = true;
+            $this->genCrfsToken();
+        }
+
         return $valid;
     }
 

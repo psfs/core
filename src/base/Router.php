@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use PSFS\base\config\Config;
 use PSFS\base\exception\AccessDeniedException;
 use PSFS\base\exception\AdminCredentialsException;
+use PSFS\base\exception\AdminPasswordExpiredException;
 use PSFS\base\exception\ConfigException;
 use PSFS\base\exception\GeneratorException;
 use PSFS\base\exception\RouterException;
@@ -104,6 +105,10 @@ class Router
         Inspector::stats('[Router] Executing the request', Inspector::SCOPE_DEBUG);
         try {
             return $this->searchAction($route);
+        } catch (AdminPasswordExpiredException $e) {
+            ResponseHelper::setHeader('HTTP/1.1 302 Found');
+            ResponseHelper::setHeader('Location: /admin/password/change');
+            return '';
         } catch (AccessDeniedException $e) {
             Logger::log(
                 t('Requesting credentials for restricted area access'),

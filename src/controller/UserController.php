@@ -13,6 +13,7 @@ use PSFS\base\Router;
 use PSFS\base\Security;
 use PSFS\base\Template;
 use PSFS\base\types\helpers\I18nHelper;
+use PSFS\base\types\helpers\AdminPasswordPolicy;
 use PSFS\base\types\helpers\ResponseHelper;
 use PSFS\base\types\helpers\attributes\HttpMethod;
 use PSFS\base\types\helpers\attributes\Icon;
@@ -79,11 +80,12 @@ class UserController extends Admin
         return $normalized;
     }
 
-    private static function assertSuperAdminUserWriteAccess(): void
+    private static function assertSuperAdminUserAccess(): void
     {
         $security = Security::getInstance();
-        $hasAdmins = count($security->getAdmins()) > 0;
-        if ($hasAdmins && !$security->isSuperAdmin() && !Security::isTest()) {
+        // Initial setup must remain reachable until the first admin account is
+        // saved. Once an admin exists, only an ADMIN profile can manage users.
+        if (!empty($security->getAdmins()) && !$security->isSuperAdmin() && !Security::isTest()) {
             throw new ApiException(t('Restricted area'), 403);
         }
     }
@@ -94,6 +96,7 @@ class UserController extends Admin
      */
     public static function showAdminManager()
     {
+        self::assertSuperAdminUserAccess();
         if (Request::getInstance()->getMethod() != 'GET') {
             return self::updateAdminUsers();
         }
@@ -122,13 +125,16 @@ class UserController extends Admin
      */
     public static function updateAdminUsers()
     {
-        self::assertSuperAdminUserWriteAccess();
+        self::assertSuperAdminUserAccess();
         $admins = AdminServices::getInstance()->getAdmins();
         $form = new AdminForm();
         $form->build();
         $form->hydrate();
         if ($form->isValid()) {
-            if (Security::save($form->getData())) {
+            $passwordErrors = AdminPasswordPolicy::validateNewPassword($form->getFieldValue('password'));
+            if ($passwordErrors) {
+                $form->setError('password', implode(' ', $passwordErrors));
+            } elseif (Security::save($form->getData())) {
                 Logger::log('Configuration saved successful');
                 Security::getInstance()->setFlash("callback_message", t("User created successfully"));
                 Security::getInstance()->setFlash("callback_route", Router::getInstance()->getRoute("admin", true));
@@ -202,7 +208,7 @@ class UserController extends Admin
     #[Route('/admin/setup')]
     public function deleteUsers()
     {
-        self::assertSuperAdminUserWriteAccess();
+        self::assertSuperAdminUserAccess();
         $request = Request::getInstance();
         $payload = $request->getRawData();
         if (empty($payload)) {

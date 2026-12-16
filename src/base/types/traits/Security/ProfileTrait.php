@@ -105,6 +105,7 @@ trait ProfileTrait
         ) ?: [];
         $admins[$user['username']]['hash'] = sha1($user['username'] . $user['password']);
         $admins[$user['username']]['profile'] = $user['profile'];
+        $admins[$user['username']]['password_changed_at'] = time();
 
         AdminFileHelper::store($admins);
         return $saved;

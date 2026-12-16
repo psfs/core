@@ -63,7 +63,7 @@ final class AdminFrontendVersionResolver
             return true;
         }
 
-        if (in_array($path, ['/admin/login', '/admin/setup', '/admin/config/params', '/admin/routes/show', '/admin/routes/gen'], true)) {
+        if (in_array($path, ['/admin/login', '/admin/password/change', '/admin/setup', '/admin/config/params', '/admin/routes/show', '/admin/routes/gen'], true)) {
             return true;
         }
         if (str_starts_with($path, '/admin/locale/') || str_starts_with($path, '/admin/assets/')) {

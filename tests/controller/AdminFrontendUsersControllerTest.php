@@ -55,12 +55,30 @@ class AdminFrontendUsersControllerTest extends TestCase
         self::assertFalse($controller->saved);
     }
 
-    public function testCreatePersistsAValidAdministrator(): void
+    public function testCreateRejectsAWeakAdministratorPasswordBeforeSaving(): void
     {
         $controller = new AdminFrontendUsersControllerProbe([
             'values' => [
                 'username' => 'new-admin',
                 'password' => 'new-password',
+                'profile' => '889a3a791b3875cfae413574b53da4bb8a90d53e',
+            ],
+        ]);
+
+        $response = json_decode($controller->create(), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame(422, $controller->statusCode);
+        self::assertFalse($response['ok']);
+        self::assertArrayHasKey('password', $response['errors']);
+        self::assertFalse($controller->saved);
+    }
+
+    public function testCreatePersistsAValidAdministrator(): void
+    {
+        $controller = new AdminFrontendUsersControllerProbe([
+            'values' => [
+                'username' => 'new-admin',
+                'password' => 'SecurePass9!',
                 'profile' => '889a3a791b3875cfae413574b53da4bb8a90d53e',
             ],
         ]);
@@ -77,7 +95,7 @@ class AdminFrontendUsersControllerTest extends TestCase
         $controller = new AdminFrontendUsersControllerProbe([
             'values' => [
                 'username' => 'new-admin',
-                'password' => 'new-password',
+                'password' => 'SecurePass9!',
                 'profile' => '889a3a791b3875cfae413574b53da4bb8a90d53e',
             ],
         ], false);
@@ -129,7 +147,7 @@ class AdminFrontendUsersControllerTest extends TestCase
     {
         $controller = new AdminFrontendUsersControllerProbe([
             'values' => [
-                'password' => 'new-password',
+                'password' => 'SecurePass9!',
                 'profile' => '889a3a791b3875cfae413574b53da4bb8a90d53e',
             ],
         ]);
@@ -145,7 +163,7 @@ class AdminFrontendUsersControllerTest extends TestCase
     {
         $controller = new AdminFrontendUsersControllerProbe([
             'values' => [
-                'password' => 'new-password',
+                'password' => 'SecurePass9!',
                 'profile' => '889a3a791b3875cfae413574b53da4bb8a90d53e',
             ],
         ]);
@@ -190,7 +208,7 @@ class AdminFrontendUsersControllerTest extends TestCase
     {
         $controller = new AdminFrontendUsersControllerProbe([
             'values' => [
-                'password' => 'new-password',
+                'password' => 'SecurePass9!',
                 'profile' => '889a3a791b3875cfae413574b53da4bb8a90d53e',
             ],
         ], false);

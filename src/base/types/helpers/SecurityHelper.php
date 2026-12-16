@@ -6,8 +6,10 @@ use PSFS\base\Cache;
 use PSFS\base\config\Config;
 use PSFS\base\exception\AccessDeniedException;
 use PSFS\base\exception\AdminCredentialsException;
+use PSFS\base\exception\AdminPasswordExpiredException;
 use PSFS\base\Router;
 use PSFS\base\Security;
+use PSFS\base\types\helpers\AdminPasswordPolicy;
 use PSFS\base\types\traits\TestTrait;
 
 class SecurityHelper
@@ -33,7 +35,7 @@ class SecurityHelper
     {
         $path = parse_url($route, PHP_URL_PATH);
         $path = preg_replace('#/{2,}#', '/', is_string($path) && '' !== $path ? $path : $route);
-        return 1 === preg_match('/^\/(admin|setup\-admin)/i', (string)$path);
+        return 1 === preg_match('/^\/(admin(?:\-v2)?|setup\-admin)(?:\/|$)/i', (string)$path);
     }
 
     public static function checkRestrictedAccess(string $route): void
@@ -55,6 +57,15 @@ class SecurityHelper
                 throw new AccessDeniedException();
             }
             Inspector::stats('[SecurityHelper] Admin access granted', Inspector::SCOPE_DEBUG);
+        }
+        // Config/setup POSTs may skip the regular gate; an already authenticated
+        // administrator must still be stopped when their password has expired.
+        $security = Security::getInstance();
+        if (self::isAdminAreaRoute($route) && (!empty($security->getAdmin()) || $security->checkAdmin())) {
+            AdminPasswordPolicy::initializeMissingDates();
+            if (AdminPasswordPolicy::isCurrentAdminExpired() && !AdminPasswordPolicy::isAllowedWhileExpired($route)) {
+                throw new AdminPasswordExpiredException();
+            }
         }
     }
 

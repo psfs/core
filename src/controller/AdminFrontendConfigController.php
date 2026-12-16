@@ -26,6 +26,7 @@ class AdminFrontendConfigController extends Admin
     #[Visible(false)]
     public function show(): string
     {
+        $this->assertSuperAdminConfigAccess();
         $form = $this->configForm();
         $form->build();
 
@@ -41,7 +42,7 @@ class AdminFrontendConfigController extends Admin
     public function update(): string
     {
         AdminFrontendCsrf::assertValid();
-        $this->assertSuperAdminConfigWriteAccess();
+        $this->assertSuperAdminConfigAccess();
         $payload = $this->requestPayload();
         $values = $payload['values'] ?? null;
         $extra = $payload['extra'] ?? null;
@@ -134,10 +135,10 @@ class AdminFrontendConfigController extends Admin
         GeneratorHelper::clearDocumentRoot();
     }
 
-    protected function assertSuperAdminConfigWriteAccess(): void
+    protected function assertSuperAdminConfigAccess(): void
     {
         $security = Security::getInstance();
-        if (count($security->getAdmins()) > 0 && !$security->isSuperAdmin() && !Security::isTest()) {
+        if (!$security->isSuperAdmin() && !Security::isTest()) {
             throw new ConfigException(t('Restricted area'));
         }
     }

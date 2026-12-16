@@ -30,6 +30,7 @@ interface AdminMenuGroup {
 
 interface AdminBootstrap {
   identity: { username: string; role: string | null };
+  passwordChangeRequired?: boolean;
   locale?: string;
   locales?: string[];
   menu: AdminMenuGroup[];
@@ -115,6 +116,10 @@ export class AdminShellComponent {
   private loadBootstrap(preferredLocale = ''): void {
     this.http.get<AdminBootstrap>('/admin/api/v2/bootstrap').subscribe({
       next: (state) => {
+        if (state.passwordChangeRequired) {
+          window.location.replace('/admin/password/change');
+          return;
+        }
         this.csrf.set(state.csrfToken);
         const selectedLocale = preferredLocale || this.locale.current() || state.locale || '';
         if (selectedLocale) this.locale.set(selectedLocale);

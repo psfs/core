@@ -158,7 +158,7 @@ class AdminFrontendConfigControllerTest extends TestCase
         $payloadMethod = new \ReflectionMethod(AdminFrontendConfigController::class, 'requestPayload');
         $debugMethod = new \ReflectionMethod(AdminFrontendConfigController::class, 'debugMode');
         $runtimeDebugMethod = new \ReflectionMethod(AdminFrontendConfigController::class, 'runtimeDebugMode');
-        $authorizationMethod = new \ReflectionMethod(AdminFrontendConfigController::class, 'assertSuperAdminConfigWriteAccess');
+        $authorizationMethod = new \ReflectionMethod(AdminFrontendConfigController::class, 'assertSuperAdminConfigAccess');
 
         self::assertInstanceOf(ConfigForm::class, $formMethod->invoke($controller));
         self::assertIsArray($payloadMethod->invoke($controller));

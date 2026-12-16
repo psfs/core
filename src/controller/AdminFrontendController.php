@@ -9,6 +9,7 @@ use PSFS\base\Security;
 use PSFS\base\config\Config;
 use PSFS\base\types\helpers\I18nHelper;
 use PSFS\base\types\helpers\AdminHelper;
+use PSFS\base\types\helpers\AdminPasswordPolicy;
 use PSFS\base\types\helpers\attributes\HttpMethod;
 use PSFS\base\types\helpers\attributes\Route;
 use PSFS\base\types\helpers\attributes\Visible;
@@ -27,6 +28,7 @@ final class AdminFrontendController extends Admin
         $router = Router::getInstance();
         $identity = Security::getInstance()->getAdmin() ?? [];
         $profiles = Security::getProfiles();
+        $passwordChangeRequired = AdminPasswordPolicy::isCurrentAdminExpired();
 
         return $this->json([
             'identity' => [
@@ -36,7 +38,8 @@ final class AdminFrontendController extends Admin
             'locale' => I18nHelper::extractLocale((string) Config::getParam('default.language', 'en_US')),
             'locales' => $this->availableLocales(),
             'csrfToken' => AdminFrontendCsrf::issue(),
-            'menu' => (new AdminFrontendNavigationCatalog())->build(
+            'passwordChangeRequired' => $passwordChangeRequired,
+            'menu' => $passwordChangeRequired ? [] : (new AdminFrontendNavigationCatalog())->build(
                 AdminHelper::getAdminRoutes($router->getRoutes()),
                 $this->routeFor(...)
             ),

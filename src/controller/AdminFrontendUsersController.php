@@ -12,6 +12,7 @@ use PSFS\base\exception\ApiException;
 use PSFS\base\types\helpers\attributes\HttpMethod;
 use PSFS\base\types\helpers\attributes\Route;
 use PSFS\base\types\helpers\attributes\Visible;
+use PSFS\base\types\helpers\AdminPasswordPolicy;
 use PSFS\controller\base\Admin;
 use PSFS\services\AdminServices;
 
@@ -23,6 +24,7 @@ class AdminFrontendUsersController extends Admin
     #[Visible(false)]
     public function index(): string
     {
+        $this->assertSuperAdminAccess();
         $form = $this->adminForm();
         $form->build();
 
@@ -39,7 +41,7 @@ class AdminFrontendUsersController extends Admin
     public function create(): string
     {
         AdminFrontendCsrf::assertValid();
-        $this->assertSuperAdminWriteAccess();
+        $this->assertSuperAdminAccess();
         $payload = $this->requestPayload();
         $values = $payload['values'] ?? null;
         if (!$this->isRecord($values) || $values === []) {
@@ -59,6 +61,13 @@ class AdminFrontendUsersController extends Admin
             ), 422);
         }
 
+        $passwordErrors = AdminPasswordPolicy::validateNewPassword($form->getFieldValue('password'));
+        if ($passwordErrors) {
+            return $this->json(AdminApiResponse::failure(t('Invalid user'), [
+                'password' => $passwordErrors,
+            ]), 422);
+        }
+
         if (!$this->saveUser($form->getData())) {
             return $this->json(AdminApiResponse::failure(
                 t('Error while saving administrators, please verify filesystem permissions')
@@ -74,7 +83,7 @@ class AdminFrontendUsersController extends Admin
     public function update(string $username): string
     {
         AdminFrontendCsrf::assertValid();
-        $this->assertSuperAdminWriteAccess();
+        $this->assertSuperAdminAccess();
         if (!$this->isValidUsername($username) || !array_key_exists($username, $this->admins())) {
             return $this->json(AdminApiResponse::failure(
                 t('User not found'),
@@ -124,7 +133,7 @@ class AdminFrontendUsersController extends Admin
     public function delete(): string
     {
         AdminFrontendCsrf::assertValid();
-        $this->assertSuperAdminWriteAccess();
+        $this->assertSuperAdminAccess();
         $payload = $this->requestPayload();
         $username = $payload['user'] ?? null;
         if (!is_string($username) || !$this->isValidUsername($username)) {
@@ -172,10 +181,10 @@ class AdminFrontendUsersController extends Admin
         Security::getInstance()->deleteUser($username);
     }
 
-    private function assertSuperAdminWriteAccess(): void
+    private function assertSuperAdminAccess(): void
     {
         $security = Security::getInstance();
-        if (count($security->getAdmins()) > 0 && !$security->isSuperAdmin() && !Security::isTest()) {
+        if (!$security->isSuperAdmin() && !Security::isTest()) {
             throw new ApiException(t('Restricted area'), 403);
         }
     }

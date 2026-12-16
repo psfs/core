@@ -24,11 +24,10 @@ use PSFS\controller\base\Admin;
  */
 class ConfigController extends Admin
 {
-    private static function assertSuperAdminConfigWriteAccess(): void
+    private static function assertSuperAdminConfigAccess(): void
     {
         $security = Security::getInstance();
-        $hasAdmins = count($security->getAdmins()) > 0;
-        if ($hasAdmins && !$security->isSuperAdmin() && !Security::isTest()) {
+        if (!$security->isSuperAdmin() && !Security::isTest()) {
             throw new ConfigException(t('Restricted area'));
         }
     }
@@ -55,6 +54,7 @@ class ConfigController extends Admin
     #[Icon('fa-cogs')]
     public function config()
     {
+        self::assertSuperAdminConfigAccess();
         Logger::log("Config loaded executed by " . $this->getRequest()->getRequestUri());
         if (defined('PSFS_UNIT_TESTING_EXECUTION')) {
             throw new ConfigException('CONFIG');
@@ -78,7 +78,7 @@ class ConfigController extends Admin
     #[Visible(false)]
     public function saveConfig()
     {
-        self::assertSuperAdminConfigWriteAccess();
+        self::assertSuperAdminConfigAccess();
         Logger::log(t("Saving configuration"), LOG_INFO);
         $form = new ConfigForm(
             Router::getInstance()->getRoute('admin-config'),

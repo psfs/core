@@ -59,6 +59,7 @@ class AdminFrontendVersionResolverTest extends TestCase
             ['POST', '/admin/config'],
             ['PUT', '/admin/setup'],
             ['GET', '/admin/login'],
+            ['GET', '/admin/password/change'],
             ['GET', '/admin/locale/es_ES'],
             ['GET', '/admin/config/params'],
             ['GET', '/admin/routes/show'],

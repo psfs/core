@@ -132,6 +132,51 @@ class FormSecurityTraitTest extends TestCase
         $this->assertTrue($postForm->isValid());
     }
 
+    public function testInvalidFieldsCanBeResubmittedWithFreshCsrfToken(): void
+    {
+        $form = new FormSecurityTraitTestForm();
+        $form->add('email', ['type' => 'text']);
+        $form->build();
+        $token = $form->getField('csrf_test_form_token')['value'] ?? '';
+        $tokenKey = $form->getField(self::TOKEN_KEY_FIELD)['value'] ?? '';
+
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_REQUEST = [
+            'csrf_test_form' => [
+                'csrf_test_form_token' => $token,
+                self::TOKEN_KEY_FIELD => $tokenKey,
+                'email' => '',
+            ],
+        ];
+        Request::dropInstance();
+        Request::getInstance()->init();
+
+        $postForm = new FormSecurityTraitTestForm();
+        $postForm->add('email', ['type' => 'text']);
+        $postForm->build()->hydrate();
+        $this->assertFalse($postForm->isValid());
+
+        $retryToken = $postForm->getField('csrf_test_form_token')['value'] ?? '';
+        $retryTokenKey = $postForm->getField(self::TOKEN_KEY_FIELD)['value'] ?? '';
+        $this->assertNotSame($token, $retryToken);
+        $this->assertNotSame($tokenKey, $retryTokenKey);
+
+        $_REQUEST = [
+            'csrf_test_form' => [
+                'csrf_test_form_token' => $retryToken,
+                self::TOKEN_KEY_FIELD => $retryTokenKey,
+                'email' => 'corrected@example.com',
+            ],
+        ];
+        Request::dropInstance();
+        Request::getInstance()->init();
+
+        $retryForm = new FormSecurityTraitTestForm();
+        $retryForm->add('email', ['type' => 'text']);
+        $retryForm->build()->hydrate();
+        $this->assertTrue($retryForm->isValid());
+    }
+
     public function testExpiredTokenIsRejected(): void
     {
         $form = new FormSecurityTraitTestForm();

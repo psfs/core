@@ -4,10 +4,13 @@ namespace PSFS\tests\base\controller;
 
 use PHPUnit\Framework\TestCase;
 use PSFS\base\Cache;
+use PSFS\base\Request;
 use PSFS\base\Security;
 use PSFS\base\exception\ConfigException;
 use PSFS\base\types\helpers\AuthHelper;
 use PSFS\controller\ConfigController;
+use PSFS\controller\AdminFrontendConfigController;
+use PSFS\controller\AdminFrontendUsersController;
 use PSFS\controller\UserController;
 use PSFS\base\exception\ApiException;
 
@@ -45,7 +48,7 @@ class AdminAccessControlTest extends TestCase
         ]);
         Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
 
-        $method = new \ReflectionMethod(UserController::class, 'assertSuperAdminUserWriteAccess');
+        $method = new \ReflectionMethod(UserController::class, 'assertSuperAdminUserAccess');
 
         $this->expectException(ApiException::class);
         $this->expectExceptionCode(403);
@@ -59,10 +62,72 @@ class AdminAccessControlTest extends TestCase
         ]);
         Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
 
-        $method = new \ReflectionMethod(ConfigController::class, 'assertSuperAdminConfigWriteAccess');
+        $method = new \ReflectionMethod(ConfigController::class, 'assertSuperAdminConfigAccess');
 
         $this->expectException(ConfigException::class);
         $method->invoke(null);
+    }
+
+    public function testManagerCannotReadAdminSetup(): void
+    {
+        $this->seedAdmins([
+            'manager' => ['hash' => sha1('manager:pass'), 'profile' => AuthHelper::MANAGER_ID_TOKEN],
+        ]);
+        Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
+        Request::getInstance()->setServer(['REQUEST_METHOD' => 'GET']);
+        $controller = (new \ReflectionClass(UserController::class))->newInstanceWithoutConstructor();
+
+        $this->expectException(ApiException::class);
+        $this->expectExceptionCode(403);
+        $controller->adminers();
+    }
+
+    public function testInitialAdminSetupIsAvailableWhenNoAdminsExist(): void
+    {
+        @unlink($this->adminsPath);
+
+        $method = new \ReflectionMethod(UserController::class, 'assertSuperAdminUserAccess');
+        $method->invoke(null);
+        $this->assertTrue(true);
+    }
+
+    public function testManagerCannotReadAdminConfig(): void
+    {
+        $this->seedAdmins([
+            'manager' => ['hash' => sha1('manager:pass'), 'profile' => AuthHelper::MANAGER_ID_TOKEN],
+        ]);
+        Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
+        $controller = (new \ReflectionClass(ConfigController::class))->newInstanceWithoutConstructor();
+
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('Restricted area');
+        $controller->config();
+    }
+
+    public function testManagerCannotReadAdminConfigApi(): void
+    {
+        $this->seedAdmins([
+            'manager' => ['hash' => sha1('manager:pass'), 'profile' => AuthHelper::MANAGER_ID_TOKEN],
+        ]);
+        Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
+        $controller = (new \ReflectionClass(AdminFrontendConfigController::class))->newInstanceWithoutConstructor();
+
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('Restricted area');
+        $controller->show();
+    }
+
+    public function testManagerCannotReadAdminUsersApi(): void
+    {
+        $this->seedAdmins([
+            'manager' => ['hash' => sha1('manager:pass'), 'profile' => AuthHelper::MANAGER_ID_TOKEN],
+        ]);
+        Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
+        $controller = (new \ReflectionClass(AdminFrontendUsersController::class))->newInstanceWithoutConstructor();
+
+        $this->expectException(ApiException::class);
+        $this->expectExceptionCode(403);
+        $controller->index();
     }
 
     public function testSuperAdminCanWriteAdminUsersAndConfig(): void
@@ -72,27 +137,56 @@ class AdminAccessControlTest extends TestCase
         ]);
         Security::getInstance()->updateAdmin('admin', AuthHelper::ADMIN_ID_TOKEN);
 
-        $userMethod = new \ReflectionMethod(UserController::class, 'assertSuperAdminUserWriteAccess');
+        $userMethod = new \ReflectionMethod(UserController::class, 'assertSuperAdminUserAccess');
         $userMethod->invoke(null);
         $this->assertTrue(true);
 
-        $configMethod = new \ReflectionMethod(ConfigController::class, 'assertSuperAdminConfigWriteAccess');
+        $configMethod = new \ReflectionMethod(ConfigController::class, 'assertSuperAdminConfigAccess');
         $configMethod->invoke(null);
         $this->assertTrue(true);
     }
 
-    public function testBootstrapWithoutAdminsAllowsWriteActions(): void
+    public function testSetupAllowsBootstrapWhenNoAdminProfileExists(): void
     {
         @unlink($this->adminsPath);
         Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
 
-        $userMethod = new \ReflectionMethod(UserController::class, 'assertSuperAdminUserWriteAccess');
-        $userMethod->invoke(null);
+        $method = new \ReflectionMethod(UserController::class, 'assertSuperAdminUserAccess');
+        $method->invoke(null);
         $this->assertTrue(true);
+    }
 
-        $configMethod = new \ReflectionMethod(ConfigController::class, 'assertSuperAdminConfigWriteAccess');
-        $configMethod->invoke(null);
-        $this->assertTrue(true);
+    public function testConfigIsDeniedWhenNoAdminProfileExists(): void
+    {
+        @unlink($this->adminsPath);
+        Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
+        $controller = (new \ReflectionClass(ConfigController::class))->newInstanceWithoutConstructor();
+
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('Restricted area');
+        $controller->config();
+    }
+
+    public function testConfigApiIsDeniedWhenNoAdminProfileExists(): void
+    {
+        @unlink($this->adminsPath);
+        Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
+        $controller = (new \ReflectionClass(AdminFrontendConfigController::class))->newInstanceWithoutConstructor();
+
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('Restricted area');
+        $controller->show();
+    }
+
+    public function testUsersApiIsDeniedWhenNoAdminProfileExists(): void
+    {
+        @unlink($this->adminsPath);
+        Security::getInstance()->updateAdmin('manager', AuthHelper::MANAGER_ID_TOKEN);
+        $controller = (new \ReflectionClass(AdminFrontendUsersController::class))->newInstanceWithoutConstructor();
+
+        $this->expectException(ApiException::class);
+        $this->expectExceptionCode(403);
+        $controller->index();
     }
 
     private function seedAdmins(array $admins): void

@@ -70,6 +70,8 @@ class Config
         'restricted', // Restrict the web access
         'admin.login', // Enable web login for admin
         'admin.whitelist', // Comma-separated exact IP allowlist for /admin routes
+        'security.expiration_days', // Days before an administrative password expires
+        'security.expiration_roles', // Comma-separated roles subject to password expiration
         'poweredBy', // Show PoweredBy header customized
         'author', // Author for auto generated files
         'author.email', // Author email for auto generated files
@@ -82,14 +84,14 @@ class Config
         'log.level', // Min log level to record (default WARNING). Env override: PSFS_LOG_LEVEL (PSFS_LOG_LEVEL_<CHANNEL> per channel)
         'log.output', // Logger sink target (file|stdout|stderr). Env override: PSFS_LOG_OUTPUT
         'log.format', // Logger format (line|json). Env override: PSFS_LOG_FORMAT
-        'log.level.php', // Log level for PHP errors, warnings and notices (default: log.level)
-        'log.level.deprecation', // Log level for PHP deprecations (default: ERROR, i.e. silenced)
         'log.syslog.host', // Remote syslog host; enables the syslog channel (additive to log.output). Env override: PSFS_LOG_SYSLOG_HOST
         'log.syslog.port', // Remote syslog port (default 514)
         'log.syslog.protocol', // Syslog transport (udp|tcp, default udp)
         'log.syslog.rfc', // Syslog message format (5424|3164, default 5424)
         'log.syslog.facility', // Syslog facility name (user, daemon, local0..local7, ... default user)
         'log.syslog.ident', // Syslog app name / tag (default platform.name)
+        'log.level.php', // Log level for PHP errors, warnings and notices (default: log.level)
+        'log.level.deprecation', // Log level for PHP deprecations (default: ERROR, i.e. silenced)
         'log.level.cache', // Log level for the cache channel (default: log.level)
         'log.level.curl', // Log level for the curl channel (default: log.level)
         'log.level.security', // Log level for the security/auth channel (default: WARNING)
@@ -263,6 +265,9 @@ class Config
             $instance = self::getInstance();
             $saved = $instance->repository->save($finalData);
             $instance->loadConfigData(true);
+            if ($saved && \PSFS\base\types\helpers\AdminPasswordPolicy::expirationDays() > 0) {
+                \PSFS\base\types\helpers\AdminPasswordPolicy::initializeMissingDates();
+            }
         } catch (ConfigException $e) {
             Logger::log($e->getMessage(), LOG_ERR);
         }

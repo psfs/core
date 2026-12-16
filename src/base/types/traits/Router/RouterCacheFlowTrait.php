@@ -88,6 +88,10 @@ trait RouterCacheFlowTrait
 
     private function findMatchingRoute(string $path, string $httpRequest): ?array
     {
+        // Fast path: native psfs extension (same semantics, ~20x faster). Falls back to PHP when absent.
+        if (\function_exists('psfs_find_route')) {
+            return \psfs_find_route($this->routing, $path, $httpRequest, (bool)Config::getParam('allow.double.slashes', true));
+        }
         $bestExact = null;
         $bestExactScore = PHP_INT_MIN;
         $bestFallback = null;

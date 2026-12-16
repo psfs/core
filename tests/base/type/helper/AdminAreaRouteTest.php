@@ -13,6 +13,7 @@ class AdminAreaRouteTest extends TestCase
         return [
             'plain admin' => ['/admin'],
             'admin page' => ['/admin/config'],
+            'admin v2 app' => ['/admin-v2/'],
             'setup admin' => ['/setup-admin'],
             'upper case' => ['/ADMIN/users'],
             'query string' => ['/admin?x=1'],
