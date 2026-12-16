@@ -172,6 +172,19 @@ Writing log files inside a container filesystem is slow and grows without bound.
 | `log.output` | `PSFS_LOG_OUTPUT` | `file` (default outside compose), `stdout`, `stderr` |
 | `log.format` | `PSFS_LOG_FORMAT` | `line` (default, human readable) or `json` (one JSON object per line, with `message`, `level_name`, `channel`, `datetime`, `context` and `extra.uid`) |
 
+#### Remote syslog channel
+
+Set `log.syslog.host` to forward every record that passes the level thresholds to a syslog server, in addition to `log.output`. Unset by default (channel disabled). Network failures are swallowed, so an unreachable host never breaks a request (TCP connection timeout: 2 s).
+
+| Key | Env override | Values |
+| --- | --- | --- |
+| `log.syslog.host` | `PSFS_LOG_SYSLOG_HOST` | Host or IP; empty disables the channel |
+| `log.syslog.port` | `PSFS_LOG_SYSLOG_PORT` | Default `514` |
+| `log.syslog.protocol` | `PSFS_LOG_SYSLOG_PROTOCOL` | `udp` (default) or `tcp` (RFC 6587 LF framing) |
+| `log.syslog.rfc` | `PSFS_LOG_SYSLOG_RFC` | `5424` (default) or `3164` |
+| `log.syslog.facility` | `PSFS_LOG_SYSLOG_FACILITY` | `user` (default), `daemon`, `auth`, `local0`..`local7`... |
+| `log.syslog.ident` | `PSFS_LOG_SYSLOG_IDENT` | App name / tag, defaults to `platform.name` |
+
 Every `log.*` key can be overridden by an environment variable named `PSFS_` + the key in upper case with dots as underscores (`log.level.cache` → `PSFS_LOG_LEVEL_CACHE`, `log.deprecation.mode` → `PSFS_LOG_DEPRECATION_MODE`). A non-empty variable wins over the PSFS configuration; an empty one is ignored.
 
 `docker-compose.yml` defaults the `php` and `php-swoole` services to `PSFS_LOG_OUTPUT=stdout` and `PSFS_LOG_FORMAT=json`, and rotates the output of every service with the `json-file` driver (`max-size` 10m, `max-file` 3). Read the logs with `docker compose logs -f php`. To go back to files in `logs/`, set `PSFS_LOG_OUTPUT=file` and `PSFS_LOG_FORMAT=line` in `.env`. `docker/php.ini` sends native PHP errors (the ones PSFS does not capture) to `/dev/stderr`, so they follow the same path.

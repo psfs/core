@@ -84,6 +84,12 @@ class Config
         'log.format', // Logger format (line|json). Env override: PSFS_LOG_FORMAT
         'log.level.php', // Log level for PHP errors, warnings and notices (default: log.level)
         'log.level.deprecation', // Log level for PHP deprecations (default: ERROR, i.e. silenced)
+        'log.syslog.host', // Remote syslog host; enables the syslog channel (additive to log.output). Env override: PSFS_LOG_SYSLOG_HOST
+        'log.syslog.port', // Remote syslog port (default 514)
+        'log.syslog.protocol', // Syslog transport (udp|tcp, default udp)
+        'log.syslog.rfc', // Syslog message format (5424|3164, default 5424)
+        'log.syslog.facility', // Syslog facility name (user, daemon, local0..local7, ... default user)
+        'log.syslog.ident', // Syslog app name / tag (default platform.name)
         'log.level.cache', // Log level for the cache channel (default: log.level)
         'log.level.curl', // Log level for the curl channel (default: log.level)
         'log.level.security', // Log level for the security/auth channel (default: WARNING)

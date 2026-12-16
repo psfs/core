@@ -6,6 +6,7 @@ use Monolog\Formatter\FormatterInterface;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Formatter\LineFormatter;
 use Monolog\Handler\StreamHandler;
+use Monolog\Handler\WhatFailureGroupHandler;
 use Monolog\Processor\UidProcessor;
 use PSFS\base\config\Config;
 use PSFS\base\exception\ConfigException;
@@ -14,6 +15,7 @@ use PSFS\base\types\helpers\GeneratorHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\LogHelper;
 use PSFS\base\types\helpers\SlackHelper;
+use PSFS\base\types\helpers\SyslogHandlerFactory;
 use PSFS\base\types\traits\SingletonTrait;
 
 
@@ -87,8 +89,21 @@ class Logger
     {
         $this->logger = new \Monolog\Logger(strtoupper($logger));
         $this->logger->pushHandler($this->addDefaultStreamHandler($debug));
+        $this->pushSyslogHandler();
         $this->uuid = new UidProcessor();
         $this->logger->pushProcessor($this->uuid);
+    }
+
+    /**
+     * Optional remote syslog channel (log.syslog.host). A network failure must never break the request,
+     * so the handler is wrapped to swallow its own exceptions.
+     */
+    private function pushSyslogHandler(): void
+    {
+        $handler = SyslogHandlerFactory::create($this->setLoggerName());
+        if (null !== $handler) {
+            $this->logger->pushHandler(new WhatFailureGroupHandler([$handler]));
+        }
     }
 
     /**
