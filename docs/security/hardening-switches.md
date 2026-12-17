@@ -106,6 +106,24 @@ These are bug fixes: no project should depend on the previous behaviour.
   Like `config.json`, the file has to belong to the user PHP runs as: if a command run by another user (for
   example `root`) rewrites it, the web user will no longer be able to read it.
 
+## Memory and process hygiene (phase 2)
+
+Long running processes (Swoole workers, queue workers, console commands) should not grow or keep relaxed limits.
+Every change has a switch, set in the PSFS configuration or as `PSFS_<KEY>` environment variable.
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `inspector.always_collect` | `false` | `true` collects profiling checkpoints on every call even with `profiling.enable` off (previous behaviour, deprecated). With profiling off the `Inspector` now returns immediately. |
+| `inspector.max_entries` | `2000` | Checkpoints kept per scope; the oldest half is dropped when reached. `0` = unlimited. |
+| `runtime.limits.restore` | `true` | `false` leaves `memory_limit`/`max_execution_time` lifted after minifying assets or regenerating routes (previous behaviour, deprecated). `/admin/api/v2/routes/regenerate` lifts them only after the authorization check. |
+| `queue.worker.max_memory` | `512` | MB after which `QueueWorker` returns, so the supervisor restarts it. `0` = never. The worker also resets the `Inspector` and runs the garbage collector after every job. |
+| `i18n.missing.max_entries` | `1000` | Missing translations kept per process; the report file is rewritten only when a new one is added. `0` = unlimited. |
+| `swoole.static.sendfile` | `true` | Static assets are streamed with `Response::sendfile()`. `false` loads them in memory (previous behaviour, deprecated). Empty files are always sent inline. |
+| `log.syslog.retry_after` | `30` | Seconds the syslog handler drops records after a connection/write failure instead of blocking each one for up to 2 s. `0` = attempt every record. |
+
+Not switchable, as they only fix a leak: the Swoole request handler always runs `cleanupAfterRequest` in a
+`finally`, so an exception no longer leaves the previous request's context, session and `$_SESSION` behind.
+
 <!-- nav:start -->
 ---
 

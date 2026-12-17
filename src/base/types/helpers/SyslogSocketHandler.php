@@ -33,6 +33,8 @@ class SyslogSocketHandler extends SocketHandler
     private string $framing;
     private string $hostname;
     private string $pid;
+    /** Timestamp until which records are dropped after a failure (circuit breaker) */
+    private float $retryAt = 0.0;
 
     public function __construct(
         string $host,
@@ -43,7 +45,8 @@ class SyslogSocketHandler extends SocketHandler
         private int $rfc = self::RFC5424,
         Level $level = Level::Debug,
         float $connectionTimeout = 2.0,
-        float $writingTimeout = 2.0
+        float $writingTimeout = 2.0,
+        private int $retryAfter = 30
     ) {
         parent::__construct(
             sprintf('%s://%s:%d', $protocol, $host, $port),
@@ -57,6 +60,23 @@ class SyslogSocketHandler extends SocketHandler
         $this->framing = 'tcp' === $protocol ? "\n" : '';
         $this->hostname = (string)(gethostname() ?: '-');
         $this->pid = (string)(getmypid() ?: '-');
+    }
+
+    /**
+     * After a failed connection or write the handler stays silent for $retryAfter seconds instead of blocking
+     * every record for the connection/write timeout. 0 disables the breaker (every record is attempted).
+     */
+    protected function write(LogRecord $record): void
+    {
+        if ($this->retryAfter > 0 && microtime(true) < $this->retryAt) {
+            return;
+        }
+        try {
+            parent::write($record);
+        } catch (\Throwable $exception) {
+            $this->retryAt = microtime(true) + $this->retryAfter;
+            throw $exception;
+        }
     }
 
     protected function generateDataStream(LogRecord $record): string

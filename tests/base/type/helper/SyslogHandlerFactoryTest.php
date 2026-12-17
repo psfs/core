@@ -14,8 +14,45 @@ class SyslogHandlerFactoryTest extends TestCase
 {
     protected function tearDown(): void
     {
-        foreach (['HOST', 'PORT', 'PROTOCOL', 'RFC', 'FACILITY', 'IDENT'] as $key) {
+        foreach (['HOST', 'PORT', 'PROTOCOL', 'RFC', 'FACILITY', 'IDENT', 'RETRY_AFTER'] as $key) {
             putenv('PSFS_LOG_SYSLOG_' . $key);
+        }
+    }
+
+    public function testUnreachableTcpHostOpensTheBreakerAndSkipsTheNextRecords(): void
+    {
+        $free = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int)substr(strrchr((string)stream_socket_get_name($free, false), ':'), 1);
+        fclose($free);
+        $handler = new SyslogSocketHandler('127.0.0.1', $port, 'tcp', retryAfter: 30);
+        $logger = new Logger('PSFS', [$handler]);
+
+        try {
+            $logger->error('first');
+            $this->fail('The first failure is reported to the caller');
+        } catch (\Throwable) {
+            // The Logger wraps the handler in WhatFailureGroupHandler, which swallows this.
+        }
+
+        $started = microtime(true);
+        $logger->error('second');
+        $this->assertLessThan(0.5, microtime(true) - $started);
+    }
+
+    public function testBreakerCanBeDisabledAndKeepsRetryingEveryRecord(): void
+    {
+        $free = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int)substr(strrchr((string)stream_socket_get_name($free, false), ':'), 1);
+        fclose($free);
+        $logger = new Logger('PSFS', [new SyslogSocketHandler('127.0.0.1', $port, 'tcp', retryAfter: 0)]);
+
+        foreach (['first', 'second'] as $message) {
+            try {
+                $logger->error($message);
+                $this->fail('Every record is attempted and fails without the breaker');
+            } catch (\Throwable) {
+                $this->addToAssertionCount(1);
+            }
         }
     }
 

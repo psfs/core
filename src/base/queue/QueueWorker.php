@@ -3,10 +3,15 @@
 namespace PSFS\base\queue;
 
 use PSFS\base\Logger;
+use PSFS\base\types\helpers\CompatHelper;
+use PSFS\base\types\helpers\Inspector;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class QueueWorker
 {
+    /** queue.worker.max_memory (MB). The worker returns when it is exceeded so the supervisor restarts it, 0 = off */
+    private const DEFAULT_MAX_MEMORY_MB = 512;
+
     public function __construct(private readonly QueueDispatcher $dispatcher)
     {
     }
@@ -43,7 +48,27 @@ class QueueWorker
                     $output->writeln(sprintf('<error>[queue] failed job %s on %s: %s</error>', $message['code'] ?? 'unknown', $queueName, $exception->getMessage()));
                 }
             }
+            $this->releaseJobMemory();
+            if ($this->memoryLimitReached()) {
+                Logger::log('[QueueWorker] Memory limit reached, stopping so the supervisor restarts the worker', LOG_WARNING, [
+                    'queue' => $queueName,
+                    'memory' => memory_get_usage(true),
+                ]);
+                break;
+            }
         }
         return $processed;
+    }
+
+    private function releaseJobMemory(): void
+    {
+        Inspector::reset();
+        gc_collect_cycles();
+    }
+
+    private function memoryLimitReached(): bool
+    {
+        $limit = CompatHelper::int('queue.worker.max_memory', self::DEFAULT_MAX_MEMORY_MB);
+        return $limit > 0 && memory_get_usage(true) >= $limit * 1024 * 1024;
     }
 }

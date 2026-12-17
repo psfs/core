@@ -9,6 +9,7 @@ use PSFS\base\Security;
 use PSFS\base\admin\AdminApiResponse;
 use PSFS\base\admin\AdminFrontendCsrf;
 use PSFS\base\exception\ApiException;
+use PSFS\base\types\helpers\RuntimeLimits;
 use PSFS\base\types\helpers\attributes\HttpMethod;
 use PSFS\base\types\helpers\attributes\Route;
 use PSFS\base\types\helpers\attributes\Visible;
@@ -36,9 +37,9 @@ class AdminFrontendRoutesController extends Admin
     public function regenerate(): string
     {
         AdminFrontendCsrf::assertValid();
-        ini_set('memory_limit', '-1');
         $this->assertAdminAuthorization();
         $router = Router::getInstance();
+        $limits = RuntimeLimits::lift();
 
         try {
             $router->hydrateRouting();
@@ -54,6 +55,8 @@ class AdminFrontendRoutesController extends Admin
                 t('Something went wrong, check the logs'),
                 ['routes' => [$exception->getMessage()]]
             ), 500);
+        } finally {
+            RuntimeLimits::restore($limits);
         }
     }
 

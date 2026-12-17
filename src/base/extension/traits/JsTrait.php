@@ -6,6 +6,7 @@ use MatthiasMullie\Minify\JS;
 use PSFS\base\config\Config;
 use PSFS\base\types\helpers\AssetsHelper;
 use PSFS\base\types\helpers\GeneratorHelper;
+use PSFS\base\types\helpers\RuntimeLimits;
 
 /**
  * @package PSFS\base\extension\traits
@@ -136,13 +137,16 @@ trait JsTrait
      */
     protected function dumpJs($hash, string $base, JS $minifier)
     {
-        ini_set('max_execution_time', -1);
-        ini_set('memory_limit', -1);
-        GeneratorHelper::createDir($base);
-        if (Config::getParam('assets.obfuscate', false)) {
-            $minifier->gzip($base . $hash . ".js");
-        } else {
-            $minifier->minify($base . $hash . ".js");
+        $limits = RuntimeLimits::lift();
+        try {
+            GeneratorHelper::createDir($base);
+            if (Config::getParam('assets.obfuscate', false)) {
+                $minifier->gzip($base . $hash . ".js");
+            } else {
+                $minifier->minify($base . $hash . ".js");
+            }
+        } finally {
+            RuntimeLimits::restore($limits);
         }
     }
 }

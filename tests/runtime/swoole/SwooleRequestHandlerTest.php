@@ -227,6 +227,27 @@ class SwooleRequestHandlerTest extends TestCase
         $this->assertSame(['context-id'], $state->cleanups);
     }
 
+    public function testHandleCleansTheContextEvenWhenTheRequestThrows(): void
+    {
+        $state = new SwooleHandlerStateManagerProbe();
+        $handler = new SwooleRequestHandler(
+            new SwooleHandlerHydratorProbe('/api/boom'),
+            new SwooleHandlerStaticAssetServerProbe(),
+            null,
+            new SwooleHandlerThrowingExecutorProbe(),
+            $state
+        );
+
+        try {
+            $handler->handle(new \stdClass(), new SwooleHandlerResponseDouble());
+            $this->fail('The exception must keep propagating');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('boom', $exception->getMessage());
+        }
+
+        $this->assertSame(['context-id'], $state->cleanups);
+    }
+
     private function buildRequest(string $uri, string $method): object
     {
         return new class($uri, $method) {
@@ -399,5 +420,13 @@ class SwooleHandlerProxyProbe implements UiDevelopmentHttpProxyInterface
     {
         $this->requestUris[] = $requestUri;
         return $this->result;
+    }
+}
+
+class SwooleHandlerThrowingExecutorProbe extends SwooleRequestExecutor
+{
+    public function execute(string $requestUri): array
+    {
+        throw new \RuntimeException('boom');
     }
 }

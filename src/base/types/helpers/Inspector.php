@@ -2,7 +2,14 @@
 
 namespace PSFS\base\types\helpers;
 
+use PSFS\base\config\Config;
+
 /**
+ * Collects timing/memory checkpoints, only while profiling is enabled (profiling.enable).
+ * Each scope keeps at most inspector.max_entries checkpoints (default 2000, 0 = unlimited) so long running
+ * processes (queue workers, console commands) cannot grow it forever. inspector.always_collect=true restores
+ * the previous behaviour of collecting even with profiling disabled.
+ *
  * @package PSFS\base\types\helpers
  */
 class Inspector
@@ -13,6 +20,25 @@ class Inspector
 
     protected static array $profiling = [];
     protected static array $debug = [];
+
+    private const DEFAULT_MAX_ENTRIES = 2000;
+
+    /** Settings resolved once per request/process (reset() clears them), the hot path must not re-read them */
+    private static ?bool $alwaysCollect = null;
+    private static ?int $maxEntries = null;
+
+    public static function isCollecting(): bool
+    {
+        if (Config::getParam('profiling.enable')) {
+            return true;
+        }
+        self::$alwaysCollect ??= CompatHelper::legacyEnabled(
+            'inspector.always_collect',
+            false,
+            'inspector.always_collect=true collects profiling data on every call even with profiling disabled; this setting will be removed'
+        );
+        return self::$alwaysCollect;
+    }
 
     /**
      * @param string|null $name
@@ -35,10 +61,27 @@ class Inspector
      */
     public static function stats($name = null, $scope = self::SCOPE_PROFILE): void
     {
-        self::$debug[] = self::collect($name);
-        if ($scope === self::SCOPE_PROFILE) {
-            self::$profiling[] = self::collect($name);
+        if (!self::isCollecting()) {
+            return;
         }
+        $entry = self::collect($name);
+        self::$debug = self::appendCapped(self::$debug, $entry);
+        if ($scope === self::SCOPE_PROFILE) {
+            self::$profiling = self::appendCapped(self::$profiling, $entry);
+        }
+    }
+
+    /**
+     * Drops the oldest half when the cap is reached, so the cost of trimming is amortised.
+     */
+    private static function appendCapped(array $entries, array $entry): array
+    {
+        $max = self::$maxEntries ??= CompatHelper::int('inspector.max_entries', self::DEFAULT_MAX_ENTRIES);
+        if ($max > 0 && count($entries) >= $max) {
+            $entries = array_slice($entries, intdiv($max, 2));
+        }
+        $entries[] = $entry;
+        return $entries;
     }
 
     /**
@@ -89,5 +132,7 @@ class Inspector
     {
         self::$profiling = [];
         self::$debug = [];
+        self::$alwaysCollect = null;
+        self::$maxEntries = null;
     }
 }

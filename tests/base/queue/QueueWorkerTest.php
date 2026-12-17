@@ -58,6 +58,25 @@ class QueueWorkerTest extends TestCase
         $this->assertStringContainsString('[queue] processed job worker-test on worker-test', $output->fetch());
     }
 
+    public function testWorkerStopsWhenItsMemoryLimitIsReachedAndTheLimitCanBeDisabled(): void
+    {
+        $dispatcher = new QueueDispatcher(new SyncJobQueue(), new JobRegistry([WorkerTestJob::class], []));
+        foreach ([1, 2, 3] as $id) {
+            $dispatcher->dispatch('worker-test', ['id' => $id]);
+        }
+
+        putenv('PSFS_QUEUE_WORKER_MAX_MEMORY=1');
+        try {
+            $processed = (new QueueWorker($dispatcher))->work('worker-test', 0, 1000, true);
+            $this->assertSame(1, $processed, 'the worker returns after the job that crosses the limit');
+
+            putenv('PSFS_QUEUE_WORKER_MAX_MEMORY=0');
+            $this->assertSame(2, (new QueueWorker($dispatcher))->work('worker-test', 0, 1000, true));
+        } finally {
+            putenv('PSFS_QUEUE_WORKER_MAX_MEMORY');
+        }
+    }
+
     public function testWorkerHandlesJobFailureAndKeepsRunning(): void
     {
         $queue = new SyncJobQueue();

@@ -14,6 +14,7 @@ class SyslogHandlerFactory
     public const PROTOCOL_UDP = 'udp';
     public const PROTOCOL_TCP = 'tcp';
     private const DEFAULT_PORT = 514;
+    private const DEFAULT_RETRY_AFTER = 30;
     private const FACILITIES = [
         'kern' => LOG_KERN, 'user' => LOG_USER, 'mail' => LOG_MAIL, 'daemon' => LOG_DAEMON,
         'auth' => LOG_AUTH, 'syslog' => LOG_SYSLOG, 'lpr' => LOG_LPR, 'news' => LOG_NEWS,
@@ -37,7 +38,8 @@ class SyslogHandlerFactory
         $facility = self::resolveFacility();
         $rfc = self::resolveRfc();
         $ident = LogHelper::setting('log.syslog.ident', $ident) ?? $ident;
-        return new SyslogSocketHandler($host, $port, self::resolveProtocol(), $facility, $ident, $rfc, Level::Debug);
+        return new SyslogSocketHandler($host, $port, self::resolveProtocol(), $facility, $ident, $rfc, Level::Debug,
+            2.0, 2.0, max(0, CompatHelper::int('log.syslog.retry_after', self::DEFAULT_RETRY_AFTER)));
     }
 
     public static function resolveProtocol(): string

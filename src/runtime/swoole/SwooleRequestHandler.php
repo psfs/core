@@ -26,8 +26,17 @@ class SwooleRequestHandler
     {
         RuntimeMode::enableSwoole();
         $contextId = $this->getHydrator()->hydrate($request);
-        $this->getStateManager()->resetBeforeRequest();
+        try {
+            $this->getStateManager()->resetBeforeRequest();
+            $this->process($response);
+        } finally {
+            // An exception must not leave context, session or superglobals dirty for the next request
+            $this->getStateManager()->cleanupAfterRequest($contextId);
+        }
+    }
 
+    private function process(object $response): void
+    {
         $requestUri = $this->getRequestUriWithQuery();
         $resolver = $this->getUiDevelopmentProxyResolver();
         foreach ($this->getFrontendMounts() as [$configuredMount, $upstream]) {
@@ -35,40 +44,47 @@ class SwooleRequestHandler
             if ($mount === null || !$resolver->matchesMount($requestUri, $mount)) {
                 continue;
             }
-            if (!Security::getInstance()->checkAdmin()) {
-                $this->emitUiUnauthorized($response);
-                $this->getStateManager()->cleanupAfterRequest($contextId);
-                return;
-            }
-
-            $canonicalLocation = $resolver->canonicalMountRoot($requestUri, $mount);
-            if ($canonicalLocation !== null && in_array(strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')), ['GET', 'HEAD'], true)) {
-                $this->getResponseEmitter()->emit($response, 302, ['location' => $canonicalLocation], '');
-                $this->getStateManager()->cleanupAfterRequest($contextId);
-                return;
-            }
-
-            $target = $resolver->resolve($requestUri, $mount, $upstream);
-            if ($target !== null) {
-                $this->proxyUiDevelopmentRequest($response, $target, false);
-                $this->getStateManager()->cleanupAfterRequest($contextId);
-                return;
-            }
-            if ($this->getStaticAssetServer()->tryServe($response, $mount)
-                || $this->getStaticAssetServer()->tryServeSpaFallback($response, $mount)) {
-                $this->getStateManager()->cleanupAfterRequest($contextId);
+            if ($this->serveFrontendMount($response, $resolver, $requestUri, $mount, $upstream)) {
                 return;
             }
         }
 
         if ($this->getStaticAssetServer()->tryServe($response)) {
-            $this->getStateManager()->cleanupAfterRequest($contextId);
             return;
         }
 
         [$statusCode, $body] = $this->getRequestExecutor()->execute((string)($_SERVER['REQUEST_URI'] ?? '/'));
         $this->emitFinalResponse($response, $statusCode, $body);
-        $this->getStateManager()->cleanupAfterRequest($contextId);
+    }
+
+    /**
+     * @return bool true when the request has been answered
+     */
+    private function serveFrontendMount(
+        object $response,
+        UiDevelopmentProxyResolver $resolver,
+        string $requestUri,
+        string $mount,
+        mixed $upstream
+    ): bool {
+        if (!Security::getInstance()->checkAdmin()) {
+            $this->emitUiUnauthorized($response);
+            return true;
+        }
+
+        $canonicalLocation = $resolver->canonicalMountRoot($requestUri, $mount);
+        if ($canonicalLocation !== null && in_array(strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')), ['GET', 'HEAD'], true)) {
+            $this->getResponseEmitter()->emit($response, 302, ['location' => $canonicalLocation], '');
+            return true;
+        }
+
+        $target = $resolver->resolve($requestUri, $mount, $upstream);
+        if ($target !== null) {
+            $this->proxyUiDevelopmentRequest($response, $target, false);
+            return true;
+        }
+        return $this->getStaticAssetServer()->tryServe($response, $mount)
+            || $this->getStaticAssetServer()->tryServeSpaFallback($response, $mount);
     }
 
     /**

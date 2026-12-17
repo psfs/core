@@ -92,6 +92,13 @@ class Config
         'security.headers.frame_options', // SAMEORIGIN (default), DENY or off (deprecated)
         'security.hsts.max_age', // Seconds for Strict-Transport-Security on HTTPS requests, 0 (default) does not send it
         'security.csp', // Content-Security-Policy value, empty (default) does not send it
+        'swoole.static.sendfile', // false loads static assets in memory instead of streaming them with sendfile (deprecated)
+        'inspector.always_collect', // true collects profiling checkpoints even with profiling disabled (deprecated)
+        'inspector.max_entries', // Checkpoints kept per scope (default 2000, 0 = unlimited)
+        'runtime.limits.restore', // false leaves memory_limit/max_execution_time lifted after heavy tasks (deprecated)
+        'queue.worker.max_memory', // MB after which the queue worker stops for its supervisor to restart it (default 512, 0 = off)
+        'i18n.missing.max_entries', // Missing translations kept per process (default 1000, 0 = unlimited)
+        'log.syslog.retry_after', // Seconds the syslog handler stays silent after a failure (default 30, 0 = always retry)
         'swoole.static.allowed_extensions', // CSV allowlist of extensions served by the Swoole static server, empty serves any non-blocked one
         'auth.throttle.enabled', // false disables the login brute force protection (deprecated, default true)
         'auth.throttle.max_attempts', // Failed logins per address+user before the lock (default 10; the address alone allows 5x)

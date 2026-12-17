@@ -9,6 +9,7 @@ use PSFS\base\Logger;
 use PSFS\base\types\helpers\AssetsHelper;
 use PSFS\base\types\helpers\FileHelper;
 use PSFS\base\types\helpers\GeneratorHelper;
+use PSFS\base\types\helpers\RuntimeLimits;
 use PSFS\base\types\helpers\Inspector;
 
 /**
@@ -46,10 +47,13 @@ trait CssTrait
             } else {
                 $minifier = new CSS();
                 $minifier->add($data);
-                ini_set('max_execution_time', -1);
-                ini_set('memory_limit', -1);
-                GeneratorHelper::createDir($base);
-                $minifier->minify($base . $hash . ".css");
+                $limits = RuntimeLimits::lift();
+                try {
+                    GeneratorHelper::createDir($base);
+                    $minifier->minify($base . $hash . ".css");
+                } finally {
+                    RuntimeLimits::restore($limits);
+                }
             }
             unset($minifier);
         }

@@ -283,13 +283,21 @@ class DispatcherTest extends TestCase
      */
     public function testStats()
     {
-        Inspector::stats('test1', Inspector::SCOPE_DEBUG);
-        $stats = Inspector::getStats();
-        $this->assertNotEmpty($stats, 'Empty stats');
-        Inspector::stats('test2', Inspector::SCOPE_DEBUG);
-        $secondStats = Inspector::getStats(Inspector::SCOPE_DEBUG);
-        $this->assertNotEmpty($secondStats, 'Empty stats');
-        $this->assertNotEquals($stats, $secondStats, 'Stats are similar');
+        // Checkpoints are only collected with profiling on; the switch stands in for profiling.enable here
+        putenv('PSFS_INSPECTOR_ALWAYS_COLLECT=true');
+        Inspector::reset();
+        try {
+            Inspector::stats('test1', Inspector::SCOPE_DEBUG);
+            $stats = Inspector::getStats();
+            $this->assertNotEmpty($stats, 'Empty stats');
+            Inspector::stats('test2', Inspector::SCOPE_DEBUG);
+            $secondStats = Inspector::getStats(Inspector::SCOPE_DEBUG);
+            $this->assertNotEmpty($secondStats, 'Empty stats');
+            $this->assertNotEquals($stats, $secondStats, 'Stats are similar');
+        } finally {
+            putenv('PSFS_INSPECTOR_ALWAYS_COLLECT');
+            Inspector::reset();
+        }
     }
 
     /**

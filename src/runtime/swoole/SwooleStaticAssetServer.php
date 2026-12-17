@@ -2,6 +2,7 @@
 
 namespace PSFS\runtime\swoole;
 
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\LogHelper;
 
 class SwooleStaticAssetServer
@@ -51,14 +52,7 @@ class SwooleStaticAssetServer
             return true;
         }
 
-        $payload = file_get_contents($candidate);
-        if ($payload === false) {
-            $this->setResponseStatus($response, 500);
-            $this->endResponse($response, 'Internal server error');
-            return true;
-        }
-
-        $this->endResponse($response, $payload);
+        $this->sendFile($response, $candidate);
         return true;
     }
 
@@ -84,14 +78,31 @@ class SwooleStaticAssetServer
             $this->endResponse($response, '');
             return true;
         }
-        $payload = file_get_contents($index);
+        $this->sendFile($response, $index);
+        return true;
+    }
+
+    /**
+     * Streams the file from disk with Response::sendfile() instead of loading it whole in the worker memory.
+     * swoole.static.sendfile=false restores the in-memory payload.
+     */
+    private function sendFile(object $response, string $path): void
+    {
+        if (method_exists($response, 'sendfile') && filesize($path) > 0 && !CompatHelper::legacyEnabled(
+            'swoole.static.sendfile',
+            true,
+            'swoole.static.sendfile=false loads every static asset in memory; this setting will be removed'
+        )) {
+            $response->sendfile($path);
+            return;
+        }
+        $payload = file_get_contents($path);
         if ($payload === false) {
             $this->setResponseStatus($response, 500);
             $this->endResponse($response, 'Internal server error');
-            return true;
+            return;
         }
         $this->endResponse($response, $payload);
-        return true;
     }
 
     private function isSupportedMethod(string $method): bool

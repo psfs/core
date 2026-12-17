@@ -4,11 +4,17 @@ namespace PSFS\base\types\traits\Helper;
 
 use PSFS\base\config\Config;
 use PSFS\base\Logger;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\i18n\CustomTranslationProvider;
 
 trait I18nProviderTrait
 {
+    private const MISSING_DEFAULT_MAX = 1000;
+
     private static array $missingTranslations = [];
+    /** @var array<string,array<string,true>> */
+    private static array $missingTranslationIndex = [];
+    private static int $missingTranslationCount = 0;
 
     /**
      * @param string $message
@@ -46,16 +52,31 @@ trait I18nProviderTrait
     public static function clearMissingTranslationsReport(): void
     {
         self::$missingTranslations = [];
+        self::$missingTranslationIndex = [];
+        self::$missingTranslationCount = 0;
     }
 
+    /**
+     * Records every missing message once. The report file is only rewritten when a new message is added, and
+     * i18n.missing.max_entries (default 1000 per process, 0 = unlimited) bounds the memory it can take.
+     */
     private static function reportMissingTranslation(string $locale, string $message): void
     {
-        if (!array_key_exists($locale, self::$missingTranslations)) {
-            self::$missingTranslations[$locale] = [];
+        if (isset(self::$missingTranslationIndex[$locale][$message])) {
+            return;
         }
-        if (!in_array($message, self::$missingTranslations[$locale], true)) {
-            self::$missingTranslations[$locale][] = $message;
+        $max = CompatHelper::int('i18n.missing.max_entries', self::MISSING_DEFAULT_MAX);
+        if ($max > 0 && self::$missingTranslationCount >= $max) {
+            return;
         }
+        self::$missingTranslationIndex[$locale][$message] = true;
+        self::$missingTranslations[$locale][] = $message;
+        self::$missingTranslationCount++;
+        self::storeMissingTranslationsReport();
+    }
+
+    private static function storeMissingTranslationsReport(): void
+    {
         $reportPath = Config::getParam(
             'i18n.missing.report.path',
             CACHE_DIR . DIRECTORY_SEPARATOR . 'i18n_missing.json'

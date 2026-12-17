@@ -34,6 +34,49 @@ class SwooleStaticAssetServerTest extends TestCase
         $this->assertFalse($server->tryServe($response));
     }
 
+    public function testTryServeStreamsTheFileWithSendfileAndKeepsTheLegacyPayloadSwitch(): void
+    {
+        $server = new SwooleStaticAssetServer();
+        $assetPath = WEB_DIR . DIRECTORY_SEPARATOR . 'tmp-static-sendfile.css';
+        file_put_contents($assetPath, 'body{color:blue;}');
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REQUEST_URI'] = '/tmp-static-sendfile.css';
+
+        try {
+            $response = new SwooleStaticSendfileResponseDouble();
+            $this->assertTrue($server->tryServe($response));
+            $this->assertSame(realpath($assetPath), $response->sent);
+            $this->assertSame('', $response->body);
+
+            putenv('PSFS_SWOOLE_STATIC_SENDFILE=false');
+            $legacy = new SwooleStaticSendfileResponseDouble();
+            $this->assertTrue($server->tryServe($legacy));
+            $this->assertNull($legacy->sent);
+            $this->assertSame('body{color:blue;}', $legacy->body);
+        } finally {
+            putenv('PSFS_SWOOLE_STATIC_SENDFILE');
+            @unlink($assetPath);
+        }
+    }
+
+    public function testTryServeSendsEmptyFilesInlineBecauseSendfileRejectsThem(): void
+    {
+        $server = new SwooleStaticAssetServer();
+        $assetPath = WEB_DIR . DIRECTORY_SEPARATOR . 'tmp-static-empty.txt';
+        file_put_contents($assetPath, '');
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REQUEST_URI'] = '/tmp-static-empty.txt';
+
+        try {
+            $response = new SwooleStaticSendfileResponseDouble();
+            $this->assertTrue($server->tryServe($response));
+            $this->assertNull($response->sent);
+            $this->assertSame(200, $response->statusCode);
+        } finally {
+            @unlink($assetPath);
+        }
+    }
+
     public function testTryServeServesHeadAndGetRequests(): void
     {
         $server = new SwooleStaticAssetServer();
@@ -282,5 +325,15 @@ class SwooleStaticResponseDouble
     public function end(string $body): void
     {
         $this->body = $body;
+    }
+}
+
+class SwooleStaticSendfileResponseDouble extends SwooleStaticResponseDouble
+{
+    public ?string $sent = null;
+
+    public function sendfile(string $path): void
+    {
+        $this->sent = $path;
     }
 }

@@ -109,6 +109,25 @@ class I18nHelperTest extends TestCase
         $this->assertSame('en_US', I18nHelper::extractLocale('es_ES'));
     }
 
+    public function testMissingTranslationReportIsCappedPerProcess(): void
+    {
+        I18nHelper::clearMissingTranslationsReport();
+        putenv('PSFS_I18N_MISSING_MAX_ENTRIES=3');
+        try {
+            for ($i = 0; $i < 10; $i++) {
+                I18nHelper::translateWithProviders('__I18N_CAP_' . $i . '_' . uniqid('', true), 'en_GB', [], []);
+            }
+            $this->assertCount(3, I18nHelper::getMissingTranslationsReport()['en_GB']);
+
+            putenv('PSFS_I18N_MISSING_MAX_ENTRIES=0');
+            I18nHelper::translateWithProviders('__I18N_CAP_UNLIMITED_' . uniqid('', true), 'en_GB', [], []);
+            $this->assertCount(4, I18nHelper::getMissingTranslationsReport()['en_GB']);
+        } finally {
+            putenv('PSFS_I18N_MISSING_MAX_ENTRIES');
+            I18nHelper::clearMissingTranslationsReport();
+        }
+    }
+
     public function testTranslateWithProvidersOrderCustomThenOriginal(): void
     {
         I18nHelper::clearMissingTranslationsReport();

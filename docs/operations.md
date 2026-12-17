@@ -184,6 +184,7 @@ Set `log.syslog.host` to forward every record that passes the level thresholds t
 | `log.syslog.rfc` | `PSFS_LOG_SYSLOG_RFC` | `5424` (default) or `3164` |
 | `log.syslog.facility` | `PSFS_LOG_SYSLOG_FACILITY` | `user` (default), `daemon`, `auth`, `local0`..`local7`... |
 | `log.syslog.ident` | `PSFS_LOG_SYSLOG_IDENT` | App name / tag, defaults to `platform.name` |
+| `log.syslog.retry_after` | `PSFS_LOG_SYSLOG_RETRY_AFTER` | Seconds the channel stays silent after a failure (default `30`, `0` = always retry) |
 
 Every `log.*` key can be overridden by an environment variable named `PSFS_` + the key in upper case with dots as underscores (`log.level.cache` → `PSFS_LOG_LEVEL_CACHE`, `log.deprecation.mode` → `PSFS_LOG_DEPRECATION_MODE`). A non-empty variable wins over the PSFS configuration; an empty one is ignored.
 
