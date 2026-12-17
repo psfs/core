@@ -12,6 +12,7 @@ use PSFS\base\config\Config;
 use PSFS\base\exception\RouterException;
 use PSFS\base\types\Controller;
 use PSFS\base\types\helpers\Inspector;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\RouterHelper;
 use PSFS\base\types\helpers\SecurityHelper;
 use PSFS\base\types\interfaces\PreConditionedRunInterface;
@@ -87,6 +88,7 @@ trait RouterExecutionTrait
             }
         }
         if ($execute) {
+            $class ??= RouterHelper::getClassToCall($action);
             Inspector::stats('[Router] Start executing action ' . $route, Inspector::SCOPE_DEBUG);
             $this->checkPreActions($class, $action['method']);
             $return = call_user_func_array([$class, $action['method']], $params);
@@ -111,9 +113,19 @@ trait RouterExecutionTrait
         SecurityHelper::checkRestrictedAccess($route);
         $params = RouterHelper::extractComponents($route, $routePattern);
 
-        $class = RouterHelper::getClassToCall($action);
+        if (CompatHelper::legacyEnabled(
+            'router.cache.early',
+            true,
+            'router.cache.early=false builds the controller before looking at the response cache; this setting will be removed'
+        )) {
+            $class = RouterHelper::getClassToCall($action);
+            return $this->checkRequirements($action, $params)
+                ? $this->executeCachedRoute($route, $action, $class, $params)
+                : throw new RouterException(t('Preconditions failed'), 412);
+        }
         if ($this->checkRequirements($action, $params)) {
-            return $this->executeCachedRoute($route, $action, $class, $params);
+            // The controller (an Api one opens the database) is only built when the response is not cached
+            return $this->executeCachedRoute($route, $action, null, $params);
         }
         throw new RouterException(t('Preconditions failed'), 412);
     }

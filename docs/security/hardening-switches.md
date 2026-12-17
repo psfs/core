@@ -155,6 +155,14 @@ Not switchable, as they do not change behaviour: the metadata engine's local cac
 (`array_key_first`), and `ParallelQueueRunner` drains the output pipes of its worker processes even when no
 console output is attached, since a full pipe blocked the worker.
 
+## Router execution flow (phase 3, P2 and P5)
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `router.cache.early` | `true` | The response cache is checked before the controller is built, so a cache hit no longer instantiates it (an `Api` controller opened a database connection). Preconditions (`412`) are now checked before the controller is built too. `false` builds it first, as before (deprecated). |
+| `router.modules.cache` | `true` | Outside debug mode the module autoloaders found by the last scan (`config/external-autoloaders.json`) are included without walking `vendor/<module>/src` on every request. The list is refreshed whenever the routes are generated and rebuilt if a listed file disappears or `modules.extend`/`hide.modules` change. After installing a module, regenerate the routes (or delete the file). `false` scans every request (deprecated). |
+| `router.fingerprint.ttl` | `0` | Seconds the controllers fingerprint (debug mode) is reused instead of walking every controller file on each request. `0` checks on every request. |
+
 <!-- nav:start -->
 ---
 

@@ -92,6 +92,9 @@ class Config
         'security.headers.frame_options', // SAMEORIGIN (default), DENY or off (deprecated)
         'security.hsts.max_age', // Seconds for Strict-Transport-Security on HTTPS requests, 0 (default) does not send it
         'security.csp', // Content-Security-Policy value, empty (default) does not send it
+        'router.cache.early', // false builds the controller before looking at the response cache (deprecated)
+        'router.modules.cache', // false scans the external modules on every request outside debug mode (deprecated)
+        'router.fingerprint.ttl', // Seconds the controllers fingerprint is reused in debug mode (default 0 = every request)
         'queue.file.offset', // false rewrites the whole file queue on every dequeue (deprecated)
         'router.match.indexed', // false matches every route with regular expressions on each request (deprecated)
         'cache.read.memoize', // false decodes config/routes/domains state files on every read (deprecated)

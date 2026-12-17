@@ -15,6 +15,8 @@ trait RouterCacheFlowTrait
 {
     private ?array $routeIndex = null;
     private ?array $routeIndexSource = null;
+    /** @var array{0:float,1:string}|null */
+    private ?array $fingerprintMemo = null;
 
     /**
      * Contract: provided by ModulesTrait.
@@ -243,8 +245,23 @@ trait RouterCacheFlowTrait
         if (empty($meta['fingerprint'])) {
             return false;
         }
-        $currentFingerprint = $this->calculateRoutingFingerprint();
+        $currentFingerprint = $this->currentRoutingFingerprint();
         return hash_equals((string)$meta['fingerprint'], (string)$currentFingerprint);
+    }
+
+    /**
+     * router.fingerprint.ttl (seconds, default 0 = every request) keeps the fingerprint of the controllers
+     * for a while in long lived workers, so debug mode does not walk every controller file on each request.
+     */
+    private function currentRoutingFingerprint(): string
+    {
+        $ttl = CompatHelper::int('router.fingerprint.ttl', 0);
+        if ($ttl > 0 && null !== $this->fingerprintMemo && microtime(true) - $this->fingerprintMemo[0] < $ttl) {
+            return $this->fingerprintMemo[1];
+        }
+        $fingerprint = $this->calculateRoutingFingerprint();
+        $this->fingerprintMemo = [microtime(true), $fingerprint];
+        return $fingerprint;
     }
 
     private function loadRoutingMeta(): array

@@ -7,7 +7,9 @@ use InvalidArgumentException;
 use PSFS\base\config\Config;
 use PSFS\base\exception\ConfigException;
 use PSFS\base\Logger;
+use PSFS\base\Cache;
 use PSFS\base\Router;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\AnnotationHelper;
 use PSFS\base\types\helpers\I18nHelper;
 use PSFS\base\types\helpers\RouterHelper;
@@ -27,6 +29,8 @@ trait ModulesTrait
 
     #[Injectable(class: Finder::class)]
     protected $finder;
+    /** @var string[] */
+    private array $foundAutoloaders = [];
     /**
      * @var array
      */
@@ -140,6 +144,7 @@ trait ModulesTrait
             $externalModulePath . DIRECTORY_SEPARATOR . $extModule . DIRECTORY_SEPARATOR . 'autoload.php'
         );
         if (file_exists($moduleAutoloader)) {
+            $this->foundAutoloaders[] = $moduleAutoloader;
             include_once $moduleAutoloader;
             if ($hydrateRoute) {
                 $routing = $this->inspectDir(
@@ -211,6 +216,10 @@ trait ModulesTrait
      */
     private function checkExternalModules($hydrateRoute = true)
     {
+        if (!$hydrateRoute && $this->includeCachedAutoloaders()) {
+            return;
+        }
+        $this->foundAutoloaders = [];
         $externalModules = $this->getExternalModules();
         $externalModules = explode(',', $externalModules);
         foreach ($externalModules as $module) {
@@ -218,6 +227,67 @@ trait ModulesTrait
                 $this->loadExternalModule($hydrateRoute, $module, $this->routing);
             }
         }
+        $this->storeAutoloaders();
+    }
+
+    private function autoloadersCacheFile(): string
+    {
+        return CONFIG_DIR . DIRECTORY_SEPARATOR . 'external-autoloaders.json';
+    }
+
+    private function autoloadersSignature(): string
+    {
+        return sha1($this->getExternalModules() . '|' . Config::getParam('hide.modules', '') . '|' . VENDOR_DIR);
+    }
+
+    /**
+     * Outside debug mode the module autoloaders found by the last scan are included straight away, instead of
+     * walking vendor/<module>/src on every request. Any generation of the routes (which scans with hydration)
+     * refreshes the list; router.modules.cache=false scans on every request as before.
+     */
+    private function includeCachedAutoloaders(): bool
+    {
+        if (!$this->autoloadersCacheEnabled()) {
+            return false;
+        }
+        $cached = $this->cache->getDataFromFile($this->autoloadersCacheFile(), Cache::JSON, true);
+        if (!is_array($cached) || ($cached['signature'] ?? null) !== $this->autoloadersSignature()
+            || !is_array($cached['files'] ?? null)) {
+            return false;
+        }
+        foreach ($cached['files'] as $file) {
+            if (!is_string($file) || !is_file($file)) {
+                return false;
+            }
+        }
+        foreach ($cached['files'] as $file) {
+            include_once $file;
+        }
+        return true;
+    }
+
+    private function storeAutoloaders(): void
+    {
+        if (!$this->autoloadersCacheEnabled()) {
+            return;
+        }
+        try {
+            $this->cache->storeData($this->autoloadersCacheFile(), [
+                'signature' => $this->autoloadersSignature(),
+                'files' => array_values(array_unique($this->foundAutoloaders)),
+            ], Cache::JSON, true);
+        } catch (\Throwable $exception) {
+            Logger::log('[Router] Unable to store the module autoloaders: ' . $exception->getMessage(), LOG_WARNING);
+        }
+    }
+
+    private function autoloadersCacheEnabled(): bool
+    {
+        return !Config::getParam('debug', true) && !CompatHelper::legacyEnabled(
+            'router.modules.cache',
+            true,
+            'router.modules.cache=false scans the external modules on every request; this setting will be removed'
+        );
     }
 
     /**
