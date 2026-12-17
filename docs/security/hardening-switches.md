@@ -145,6 +145,16 @@ All of them are plain optimisations: results are identical, the switch only goes
 | `cache.reflections.memoize` | `true` | The injectable-property metadata of a class is kept per process while the source file keeps its mtime and size. `false` reads and validates the reflection cache files on every `Singleton::init` (deprecated). |
 | `i18n.catalog.in_session` | `false` | The translation catalog is no longer serialized into every session; catalog files are decoded once per process and file version, which also survives the Swoole per-request reset. `true` restores the session copy (deprecated). Existing sessions that still carry it are simply ignored. |
 
+## Queues and long-lived processes (phase 5)
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `queue.file.offset` | `true` | `FileJobQueue::dequeue` keeps a byte offset in `<queue>.pos` instead of rewriting the whole file under lock, so draining N jobs costs O(N). The consumed head is dropped when the queue empties or once it passes 1 MB and half of the file. `false` rewrites the file on every dequeue (deprecated); a queue left by the offset mode is compacted first, so both modes can be switched safely. Existing queue files need no migration. |
+
+Not switchable, as they do not change behaviour: the metadata engine's local cache evicts its oldest entry in O(1)
+(`array_key_first`), and `ParallelQueueRunner` drains the output pipes of its worker processes even when no
+console output is attached, since a full pipe blocked the worker.
+
 <!-- nav:start -->
 ---
 

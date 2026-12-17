@@ -17,6 +17,7 @@ class FileJobQueueTest extends TestCase
 
     protected function tearDown(): void
     {
+        putenv('PSFS_QUEUE_FILE_OFFSET');
         GeneratorHelper::deleteDir($this->queueDir);
     }
 
@@ -31,6 +32,62 @@ class FileJobQueueTest extends TestCase
         $this->assertSame(['id' => 1], $second->dequeue('notifications'));
         $this->assertSame(['id' => 2], $second->dequeue('notifications'));
         $this->assertNull($second->dequeue('notifications'));
+    }
+
+    public function testDequeueAdvancesAnOffsetInsteadOfRewritingTheFile(): void
+    {
+        $queue = new FileJobQueue($this->queueDir);
+        foreach ([1, 2, 3] as $id) {
+            $queue->enqueue('jobs', ['id' => $id]);
+        }
+        $file = glob($this->queueDir . DIRECTORY_SEPARATOR . '*.queue')[0];
+        $original = file_get_contents($file);
+
+        $this->assertSame(['id' => 1], $queue->dequeue('jobs'));
+        $this->assertSame($original, file_get_contents($file), 'the queue file is not rewritten');
+        $this->assertFileExists($file . '.pos');
+        $this->assertSame(2, $queue->size('jobs'));
+
+        $queue->enqueue('jobs', ['id' => 4]);
+        $this->assertSame(['id' => 2], $queue->dequeue('jobs'));
+        $this->assertSame(['id' => 3], $queue->dequeue('jobs'));
+        $this->assertSame(['id' => 4], $queue->dequeue('jobs'));
+        $this->assertNull($queue->dequeue('jobs'));
+        $this->assertFileDoesNotExist($file);
+        $this->assertFileDoesNotExist($file . '.pos');
+    }
+
+    public function testConsumedHeadIsCompactedOnceItIsBigEnough(): void
+    {
+        $queue = new FileJobQueue($this->queueDir);
+        $payload = str_repeat('x', 4096);
+        for ($i = 0; $i < 600; $i++) {
+            $queue->enqueue('big', ['id' => $i, 'p' => $payload]);
+        }
+        $file = glob($this->queueDir . DIRECTORY_SEPARATOR . '*.queue')[0];
+        $sizeBefore = filesize($file);
+
+        for ($i = 0; $i < 400; $i++) {
+            $this->assertSame($i, $queue->dequeue('big')['id']);
+        }
+
+        $this->assertLessThan($sizeBefore, filesize($file), 'the consumed head was dropped');
+        $this->assertSame(200, $queue->size('big'));
+        $this->assertSame(400, $queue->dequeue('big')['id']);
+    }
+
+    public function testLegacyModeKeepsWorkingOnAQueueLeftByTheOffsetMode(): void
+    {
+        $queue = new FileJobQueue($this->queueDir);
+        foreach ([1, 2, 3] as $id) {
+            $queue->enqueue('mixed', ['id' => $id]);
+        }
+        $this->assertSame(['id' => 1], $queue->dequeue('mixed'));
+
+        putenv('PSFS_QUEUE_FILE_OFFSET=false');
+        $this->assertSame(['id' => 2], $queue->dequeue('mixed'));
+        $this->assertSame(['id' => 3], $queue->dequeue('mixed'));
+        $this->assertNull($queue->dequeue('mixed'));
     }
 
     public function testSizeReflectsQueuedMessages(): void
@@ -85,6 +142,7 @@ class FileJobQueueTest extends TestCase
 
     public function testDequeueReturnsNullWhenTempExtractionFails(): void
     {
+        putenv('PSFS_QUEUE_FILE_OFFSET=false');
         $queue = new class($this->queueDir) extends FileJobQueue {
             protected function dequeueIntoTemp($input, $output): ?array
             {
@@ -99,6 +157,7 @@ class FileJobQueueTest extends TestCase
 
     public function testDequeueReturnsNullWhenFirstLineIsMissing(): void
     {
+        putenv('PSFS_QUEUE_FILE_OFFSET=false');
         $queue = new class($this->queueDir) extends FileJobQueue {
             protected function dequeueIntoTemp($input, $output): ?array
             {
@@ -113,6 +172,7 @@ class FileJobQueueTest extends TestCase
 
     public function testDequeueReturnsNullWhenCommitFails(): void
     {
+        putenv('PSFS_QUEUE_FILE_OFFSET=false');
         $queue = new class($this->queueDir) extends FileJobQueue {
             protected function commitDequeuedState(string $queueFile, string $tmpPath, bool $hasRemaining): bool
             {

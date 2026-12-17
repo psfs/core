@@ -92,6 +92,7 @@ class Config
         'security.headers.frame_options', // SAMEORIGIN (default), DENY or off (deprecated)
         'security.hsts.max_age', // Seconds for Strict-Transport-Security on HTTPS requests, 0 (default) does not send it
         'security.csp', // Content-Security-Policy value, empty (default) does not send it
+        'queue.file.offset', // false rewrites the whole file queue on every dequeue (deprecated)
         'router.match.indexed', // false matches every route with regular expressions on each request (deprecated)
         'cache.read.memoize', // false decodes config/routes/domains state files on every read (deprecated)
         'cache.reflections.memoize', // false reads the reflection cache files on every call (deprecated)

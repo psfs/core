@@ -106,7 +106,7 @@ trait MetadataEngineCacheEntryTrait
             return;
         }
         if (count(self::$localCache) >= self::LOCAL_MAX_ENTRIES) {
-            array_shift(self::$localCache);
+            unset(self::$localCache[array_key_first(self::$localCache)]);
         }
         self::$localCache[$cacheKey] = $entry;
     }

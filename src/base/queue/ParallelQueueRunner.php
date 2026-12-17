@@ -84,11 +84,12 @@ class ParallelQueueRunner
 
     private function flushStream($stream, string $prefix, ?OutputInterface $output): void
     {
-        if (null === $output || !is_resource($stream)) {
+        if (!is_resource($stream)) {
             return;
         }
+        // Without an output the streams are still drained: a full pipe would block the worker process
         $chunk = $this->readStream($stream);
-        if (false === $chunk || '' === $chunk) {
+        if (null === $output || false === $chunk || '' === $chunk) {
             return;
         }
         foreach (preg_split('/\R/', trim($chunk)) as $line) {

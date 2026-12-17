@@ -3,10 +3,14 @@
 namespace PSFS\base\queue;
 
 use PSFS\base\config\Config;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\FileHelper;
 
 class FileJobQueue implements JobQueueInterface
 {
+    /** Consumed bytes from which the queue file is compacted (once at least half of it is consumed) */
+    private const COMPACT_MIN_BYTES = 1048576;
+
     private string $basePath;
 
     public function __construct(?string $basePath = null)
@@ -52,11 +56,100 @@ class FileJobQueue implements JobQueueInterface
         }
         $lockPath = $queueFile . '.lock';
 
+        if (CompatHelper::legacyEnabled(
+            'queue.file.offset',
+            true,
+            'queue.file.offset=false rewrites the whole queue file on every dequeue; this setting will be removed'
+        )) {
+            return FileHelper::withExclusiveLock($lockPath, $this->popFirstLineRewriting(...), $queueFile);
+        }
         return FileHelper::withExclusiveLock($lockPath, $this->popFirstLine(...), $queueFile);
     }
 
+    /**
+     * Reads the next job from the stored offset instead of rewriting the file, so draining N jobs reads and
+     * writes O(N) bytes. The consumed head is dropped when the queue empties or once it is big enough.
+     */
     private function popFirstLine(string $queueFile): ?array
     {
+        $offset = $this->readOffset($queueFile);
+        $size = (int)filesize($queueFile);
+        if ($offset > $size) {
+            $offset = 0;
+        }
+        $handle = fopen($queueFile, 'rb');
+        if (false === $handle) {
+            return null;
+        }
+        try {
+            fseek($handle, $offset);
+            $first = null;
+            while (($line = fgets($handle)) !== false) {
+                $line = trim($line);
+                if ('' !== $line) {
+                    $first = $line;
+                    break;
+                }
+            }
+            $next = (int)ftell($handle);
+        } finally {
+            fclose($handle);
+        }
+        if (null === $first) {
+            $this->dropQueue($queueFile);
+            return null;
+        }
+        $this->advance($queueFile, $next, $size);
+        $decoded = json_decode($first, true);
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    private function advance(string $queueFile, int $next, int $size): void
+    {
+        if ($next >= $size) {
+            $this->dropQueue($queueFile);
+            return;
+        }
+        if ($next >= self::COMPACT_MIN_BYTES && $next * 2 >= $size && $this->compact($queueFile, $next)) {
+            return;
+        }
+        FileHelper::writeFileAtomic($this->offsetFile($queueFile), (string)$next);
+    }
+
+    private function compact(string $queueFile, int $offset): bool
+    {
+        $remaining = file_get_contents($queueFile, false, null, $offset);
+        if (false === $remaining || !FileHelper::writeFileAtomic($queueFile, $remaining)) {
+            return false;
+        }
+        FileHelper::deleteFile($this->offsetFile($queueFile));
+        return true;
+    }
+
+    private function dropQueue(string $queueFile): void
+    {
+        FileHelper::deleteFile($queueFile);
+        FileHelper::deleteFile($this->offsetFile($queueFile));
+    }
+
+    private function offsetFile(string $queueFile): string
+    {
+        return $queueFile . '.pos';
+    }
+
+    private function readOffset(string $queueFile): int
+    {
+        $file = $this->offsetFile($queueFile);
+        if (!is_file($file)) {
+            return 0;
+        }
+        $value = trim((string)@file_get_contents($file));
+        return ctype_digit($value) ? (int)$value : 0;
+    }
+
+    private function popFirstLineRewriting(string $queueFile): ?array
+    {
+        $this->compactPendingOffset($queueFile);
         $input = fopen($queueFile, 'rb');
         if (false === $input) {
             return null;
@@ -92,6 +185,17 @@ class FileJobQueue implements JobQueueInterface
         return is_array($decoded) ? $decoded : null;
     }
 
+    /**
+     * The rewriting mode knows nothing about offsets: a consumed head left by the offset mode is dropped first.
+     */
+    private function compactPendingOffset(string $queueFile): void
+    {
+        $offset = $this->readOffset($queueFile);
+        if ($offset > 0 && is_file($queueFile)) {
+            $this->compact($queueFile, min($offset, (int)filesize($queueFile)));
+        }
+    }
+
     public function isAvailable(): bool
     {
         return true;
@@ -108,6 +212,10 @@ class FileJobQueue implements JobQueueInterface
             return 0;
         }
         $count = 0;
+        $offset = $this->readOffset($queueFile);
+        if ($offset > 0 && $offset <= (int)filesize($queueFile)) {
+            fseek($handle, $offset);
+        }
         try {
             while (($line = fgets($handle)) !== false) {
                 if ('' !== trim($line)) {
