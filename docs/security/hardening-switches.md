@@ -134,6 +134,17 @@ Not switchable, as they only fix a leak: the Swoole request handler always runs 
 | `api.transaction.on_read` | `false` | GET/HEAD API requests no longer open a database transaction. `true` restores `BEGIN`/`COMMIT` on reads (deprecated). |
 | `PSFS_MODULES_AUTOLOAD_DEPTH` (env only) | unset | Limits how deep `CORE_DIR` is scanned for module `autoload.php` files (e.g. `2`). Unset scans everything, as before. The scan now runs once per process instead of twice. |
 
+## Routing and state caches (phase 4)
+
+All of them are plain optimisations: results are identical, the switch only goes back to the previous mechanism.
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `router.match.indexed` | `true` | Per-route data (method, score, segment count) is computed once per routing table and routes without placeholders are discarded with a string comparison before any regular expression. `false` matches every route with regular expressions on each request (deprecated). The native `psfs_find_route` extension, when present, still takes precedence. |
+| `cache.read.memoize` | `true` | State files read by absolute path as JSON (`config.json`, `urls.json`, `domains.json`, `admins.json`...) are decoded once per process while their mtime and size do not change. Files modified in the last 2 seconds are never memoized. `false` decodes them on every read (deprecated). |
+| `cache.reflections.memoize` | `true` | The injectable-property metadata of a class is kept per process while the source file keeps its mtime and size. `false` reads and validates the reflection cache files on every `Singleton::init` (deprecated). |
+| `i18n.catalog.in_session` | `false` | The translation catalog is no longer serialized into every session; catalog files are decoded once per process and file version, which also survives the Swoole per-request reset. `true` restores the session copy (deprecated). Existing sessions that still carry it are simply ignored. |
+
 <!-- nav:start -->
 ---
 

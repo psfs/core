@@ -33,6 +33,26 @@ class ReflectionCacheRepositoryTest extends TestCase
         $this->assertSame($properties, $this->repository->read());
     }
 
+    public function testReadIsServedFromMemoryUntilTheLegacySwitchIsSet(): void
+    {
+        $source = (new \ReflectionClass(DummyClass::class))->getFileName();
+        touch($source, time() - 3600);
+        $properties = ['cache' => '\\PSFS\\base\\Cache'];
+        $this->assertTrue($this->repository->save($properties));
+        $this->assertSame($properties, $this->repository->read());
+
+        // The cache file disappears but the source did not change: the process still knows the properties
+        @unlink($this->repository->getCachePath());
+        $this->assertSame($properties, $this->repository->read());
+
+        putenv('PSFS_CACHE_REFLECTIONS_MEMOIZE=false');
+        try {
+            $this->assertSame([], $this->repository->read());
+        } finally {
+            putenv('PSFS_CACHE_REFLECTIONS_MEMOIZE');
+        }
+    }
+
     public function testReadReturnsEmptyWhenSignatureDoesNotMatch(): void
     {
         $properties = ['cache' => '\\PSFS\\base\\Cache'];

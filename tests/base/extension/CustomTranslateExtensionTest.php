@@ -183,8 +183,38 @@ class CustomTranslateExtensionTest extends TestCase
             ],
         ]);
 
-        $translated = CustomTranslateExtension::_('HELLO_SESSION');
-        $this->assertSame('Hello from session cache', $translated);
+        $this->assertSame('HELLO_SESSION', CustomTranslateExtension::_('HELLO_SESSION'), 'the session catalog is ignored by default');
+
+        CustomTranslateExtension::resetRuntimeState();
+        putenv('PSFS_I18N_CATALOG_IN_SESSION=true');
+        try {
+            $this->assertSame('Hello from session cache', CustomTranslateExtension::_('HELLO_SESSION'));
+        } finally {
+            putenv('PSFS_I18N_CATALOG_IN_SESSION');
+        }
+    }
+
+    public function testCatalogFilesAreDecodedOncePerVersionAndNotStoredInTheSession(): void
+    {
+        $file = LOCALE_DIR . DIRECTORY_SEPARATOR . 'custom' . DIRECTORY_SEPARATOR . 'zz_ZZ.json';
+        @mkdir(dirname($file), 0777, true);
+        file_put_contents($file, '{"HELLO_MEMO":"one"}');
+        touch($file, time() - 60);
+        $decode = new \ReflectionMethod(CustomTranslateExtension::class, 'decodeCatalog');
+
+        try {
+            $this->assertSame(['HELLO_MEMO' => 'one'], $decode->invoke(null, $file));
+            // Same size and mtime: served from memory
+            file_put_contents($file, '{"HELLO_MEMO":"two"}');
+            touch($file, time() - 60);
+            $this->assertSame(['HELLO_MEMO' => 'one'], $decode->invoke(null, $file));
+            // A different size is a new version
+            file_put_contents($file, '{"HELLO_MEMO":"three"}');
+            touch($file, time() - 60);
+            $this->assertSame(['HELLO_MEMO' => 'three'], $decode->invoke(null, $file));
+        } finally {
+            @unlink($file);
+        }
     }
 
     public function testExtensionMetadataAndFilterContract(): void

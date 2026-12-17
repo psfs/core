@@ -30,6 +30,12 @@ class Cache
     const REDIS = 6;
 
     const CACHE_SESSION_VAR = '__CACHE__';
+    private const MEMO_MAX_FILES = 32;
+    /** Files modified less than this many seconds ago are never memoized, mtime has one second resolution */
+    private const MEMO_MIN_AGE = 2;
+
+    /** @var array<string,array{0:string,1:mixed}> */
+    private static array $memo = [];
 
     use SingletonTrait;
 
@@ -77,12 +83,54 @@ class Cache
     public function getDataFromFile($path, $transform = Cache::TEXT, $absolute = false)
     {
         Inspector::stats('[Cache] Gathering data from cache', Inspector::SCOPE_DEBUG);
-        $data = null;
         $absolutePath = $absolute ? $path : CACHE_DIR . DIRECTORY_SEPARATOR . $path;
+        if ($absolute && $this->isMemoizable($transform)) {
+            return $this->readMemoized($absolutePath, $transform);
+        }
+        $data = null;
         if (file_exists($absolutePath)) {
             $data = FileHelper::readFile($absolutePath);
         }
         return self::extractDataWithFormat($data, $transform);
+    }
+
+    private function isMemoizable(int $transform): bool
+    {
+        return in_array($transform, [self::JSON, self::JSONGZ], true)
+            && !CompatHelper::legacyEnabled(
+                'cache.read.memoize',
+                true,
+                'cache.read.memoize=false decodes the state files (config, routes, domains) on every read; this setting will be removed'
+            );
+    }
+
+    /**
+     * State files (config.json, urls.json, domains.json...) are decoded once per process and again only when their
+     * mtime or size change, so long lived workers and repeated reads in a request do not parse them every time.
+     */
+    private function readMemoized(string $absolutePath, int $transform): mixed
+    {
+        clearstatcache(true, $absolutePath);
+        $mtime = @filemtime($absolutePath);
+        $size = @filesize($absolutePath);
+        if (false === $mtime || false === $size) {
+            unset(self::$memo[$absolutePath]);
+            return self::extractDataWithFormat(null, $transform);
+        }
+        $stamp = $mtime . ':' . $size . ':' . $transform;
+        if (isset(self::$memo[$absolutePath]) && self::$memo[$absolutePath][0] === $stamp) {
+            return self::$memo[$absolutePath][1];
+        }
+        $data = self::extractDataWithFormat(FileHelper::readFile($absolutePath), $transform);
+        if (time() - $mtime < self::MEMO_MIN_AGE) {
+            unset(self::$memo[$absolutePath]);
+            return $data;
+        }
+        if (count(self::$memo) >= self::MEMO_MAX_FILES) {
+            array_shift(self::$memo);
+        }
+        self::$memo[$absolutePath] = [$stamp, $data];
+        return $data;
     }
 
     /**
@@ -166,6 +214,7 @@ class Cache
         Inspector::stats('[Cache] Store data in cache', Inspector::SCOPE_DEBUG);
         $data = self::transformData($data, $transform);
         $absolutePath = $absolute ? $path : CACHE_DIR . DIRECTORY_SEPARATOR . $path;
+        unset(self::$memo[$absolutePath]);
         $this->saveTextToFile($data, $absolutePath);
     }
 

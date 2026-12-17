@@ -7,11 +7,15 @@ use PSFS\base\Logger;
 use PSFS\base\Request;
 use PSFS\base\config\Config;
 use PSFS\base\exception\RouterException;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\RouterHelper;
 
 trait RouterCacheFlowTrait
 {
+    private ?array $routeIndex = null;
+    private ?array $routeIndexSource = null;
+
     /**
      * Contract: provided by ModulesTrait.
      */
@@ -96,28 +100,91 @@ trait RouterCacheFlowTrait
         $bestExactScore = PHP_INT_MIN;
         $bestFallback = null;
         $bestFallbackScore = PHP_INT_MIN;
-        foreach ($this->routing as $pattern => $action) {
-            [$httpMethod, $routePattern] = RouterHelper::extractHttpRoute($pattern);
-            if (!RouterHelper::matchRoutePattern($routePattern, $path) || !RouterHelper::compareSlashes(
-                    $routePattern,
+        $legacy = CompatHelper::legacyEnabled(
+            'router.match.indexed',
+            true,
+            'router.match.indexed=false matches every route with regular expressions on each request; this setting will be removed'
+        );
+        $pathKey = $legacy ? null : $this->staticMatchKey($path);
+        $pathSegments = $this->countSegments($path);
+        foreach ($legacy ? $this->legacyRouteEntries() : $this->routeIndex() as $entry) {
+            if (null !== $pathKey && null !== $entry['key'] && $entry['key'] !== $pathKey) {
+                // A route without placeholders can only match its own path (with or without trailing slash)
+                continue;
+            }
+            if (!RouterHelper::matchRoutePattern($entry['route'], $path) || !RouterHelper::compareSlashes(
+                    $entry['route'],
                     $path
                 )) {
                 continue;
             }
-            $score = $this->calculateRouteSpecificity($routePattern);
-            $score -= abs($this->countSegments($routePattern) - $this->countSegments($path)) * 2000;
-            if ($httpMethod === $httpRequest) {
-                if ($score > $bestExactScore) {
-                    $bestExact = [$pattern, $action];
-                    $bestExactScore = $score;
-                }
+            $score = $entry['score'] - abs($entry['segments'] - $pathSegments) * 2000;
+            if ($entry['method'] === $httpRequest && $score > $bestExactScore) {
+                $bestExact = [$entry['pattern'], $entry['action']];
+                $bestExactScore = $score;
             }
-            if ($httpMethod === 'ALL' && $score > $bestFallbackScore) {
-                $bestFallback = [$pattern, $action];
+            if ($entry['method'] === 'ALL' && $score > $bestFallbackScore) {
+                $bestFallback = [$entry['pattern'], $entry['action']];
                 $bestFallbackScore = $score;
             }
         }
         return $bestExact ?? $bestFallback;
+    }
+
+    /**
+     * Key a static route has to share with the request path: lower case, double slashes collapsed as the
+     * matcher does and no trailing slashes.
+     */
+    private function staticMatchKey(string $path): string
+    {
+        if (Config::getParam('allow.double.slashes', true)) {
+            $path = preg_replace('/\/\//', '/', $path);
+        }
+        return strtolower(rtrim($path, '/'));
+    }
+
+    /**
+     * Per-route data that does not depend on the request, computed once while the routing table is the same.
+     *
+     * @return array<int,array{pattern:string,action:mixed,method:string,route:string,key:?string,score:int,segments:int}>
+     */
+    private function routeIndex(): array
+    {
+        if (null === $this->routeIndex || $this->routeIndexSource !== $this->routing) {
+            $this->routeIndexSource = $this->routing;
+            $this->routeIndex = [];
+            foreach ($this->routing as $pattern => $action) {
+                [$method, $route] = RouterHelper::extractHttpRoute($pattern);
+                $this->routeIndex[] = [
+                    'pattern' => $pattern,
+                    'action' => $action,
+                    'method' => $method,
+                    'route' => $route,
+                    'key' => str_contains($route, '{') ? null : strtolower(rtrim($route, '/')),
+                    'score' => $this->calculateRouteSpecificity($route),
+                    'segments' => $this->countSegments($route),
+                ];
+            }
+        }
+        return $this->routeIndex;
+    }
+
+    private function legacyRouteEntries(): array
+    {
+        $entries = [];
+        foreach ($this->routing as $pattern => $action) {
+            [$method, $route] = RouterHelper::extractHttpRoute($pattern);
+            $entries[] = [
+                'pattern' => $pattern,
+                'action' => $action,
+                'method' => $method,
+                'route' => $route,
+                'key' => null,
+                'score' => $this->calculateRouteSpecificity($route),
+                'segments' => $this->countSegments($route),
+            ];
+        }
+        return $entries;
     }
 
     private function calculateRouteSpecificity(string $routePattern): int

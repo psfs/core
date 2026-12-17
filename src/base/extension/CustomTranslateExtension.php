@@ -5,6 +5,7 @@ namespace PSFS\base\extension;
 use PSFS\base\config\Config;
 use PSFS\base\Logger;
 use PSFS\base\Security;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\I18nHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\traits\SingletonTrait;
@@ -44,6 +45,9 @@ class CustomTranslateExtension extends AbstractExtension
      * @var string
      */
     protected static $filename = '';
+    private const CATALOG_MEMO_MAX_FILES = 16;
+    /** @var array<string,array{0:string,1:array}> */
+    private static array $catalogMemo = [];
 
     public static function resetRuntimeState(): void
     {
@@ -65,7 +69,7 @@ class CustomTranslateExtension extends AbstractExtension
         $standardTranslations = [];
         self::$filename = implode(DIRECTORY_SEPARATOR, [LOCALE_DIR, 'custom', $locale . '.json']);
         if (file_exists(self::$filename)) {
-            $standardTranslations = json_decode(file_get_contents(self::$filename), true);
+            $standardTranslations = self::decodeCatalog(self::$filename);
         }
         return $standardTranslations;
     }
@@ -107,7 +111,7 @@ class CustomTranslateExtension extends AbstractExtension
         if (!self::hasTranslationsLoaded($locale)) {
             Inspector::stats('[translationsCheckLoad] Extracting translations', Inspector::SCOPE_DEBUG);
             self::$generate = (bool)Config::getParam('i18n.autogenerate', false);
-            if (null !== $version && $version === $configVersion) {
+            if (null !== $version && $version === $configVersion && self::catalogInSession()) {
                 Inspector::stats('[translationsCheckLoad] Translations loaded from session', Inspector::SCOPE_DEBUG);
                 self::$translations = $session->getSessionKey(self::LOCALE_CACHED_TAG) ?: [];
             } else {
@@ -177,16 +181,55 @@ class CustomTranslateExtension extends AbstractExtension
         if (!file_exists(self::$filename)) {
             return false;
         }
-        $customTranslations = json_decode((string)file_get_contents(self::$filename), true);
+        $customTranslations = self::decodeCatalog(self::$filename);
         if (!is_array($customTranslations)) {
             $customTranslations = [];
         }
         Logger::log('[' . self::class . '] Custom locale detected: ' . $customKey . ' [' . $locale . ']', LOG_INFO);
         self::$translations[$locale] = array_merge($standardTranslations, $customTranslations);
         self::generateTranslationsKeys($locale);
-        $session->setSessionKey(self::LOCALE_CACHED_TAG, self::$translations);
-        $session->setSessionKey(self::LOCALE_CACHED_VERSION, $configVersion);
+        if (self::catalogInSession()) {
+            $session->setSessionKey(self::LOCALE_CACHED_TAG, self::$translations);
+            $session->setSessionKey(self::LOCALE_CACHED_VERSION, $configVersion);
+        }
         return true;
+    }
+
+    /**
+     * i18n.catalog.in_session=true keeps the previous behaviour: the whole catalog is serialized into the session
+     * and read back from it. By default catalogs are decoded once per process and file version instead.
+     */
+    private static function catalogInSession(): bool
+    {
+        return CompatHelper::legacyEnabled(
+            'i18n.catalog.in_session',
+            false,
+            'i18n.catalog.in_session=true stores the translation catalog in every session; this setting will be removed'
+        );
+    }
+
+    /**
+     * Catalog files are decoded again only when their mtime or size change. The memo outlives resetRuntimeState(),
+     * so Swoole workers do not parse the same JSON on every request.
+     */
+    private static function decodeCatalog(string $file): array
+    {
+        clearstatcache(true, $file);
+        $mtime = @filemtime($file);
+        $size = @filesize($file);
+        $stamp = $mtime . ':' . $size;
+        if (isset(self::$catalogMemo[$file]) && self::$catalogMemo[$file][0] === $stamp) {
+            return self::$catalogMemo[$file][1];
+        }
+        $decoded = json_decode((string)file_get_contents($file), true);
+        $decoded = is_array($decoded) ? $decoded : [];
+        if (false !== $mtime && time() - $mtime >= 2) {
+            if (count(self::$catalogMemo) >= self::CATALOG_MEMO_MAX_FILES) {
+                array_shift(self::$catalogMemo);
+            }
+            self::$catalogMemo[$file] = [$stamp, $decoded];
+        }
+        return $decoded;
     }
 
     private static function setCustomCatalogFilename(string $locale, ?string $customKey): void

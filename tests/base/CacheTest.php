@@ -200,6 +200,48 @@ class CacheTest extends TestCase
         }
     }
 
+    public function testAbsoluteStateFilesAreDecodedOncePerVersionOfTheFile(): void
+    {
+        $cache = $this->getInstance();
+        $file = CACHE_DIR . DIRECTORY_SEPARATOR . 'memo-state.json';
+        file_put_contents($file, '{"v":1}');
+        touch($file, time() - 60);
+
+        $this->assertSame(['v' => 1], $cache->getDataFromFile($file, Cache::JSON, true));
+        // Same size and mtime: the memo answers, so the content on disk is not read again
+        file_put_contents($file, '{"v":2}');
+        touch($file, time() - 60);
+        $this->assertSame(['v' => 1], $cache->getDataFromFile($file, Cache::JSON, true));
+
+        // A different size is a new version of the file
+        file_put_contents($file, '{"v":22}');
+        touch($file, time() - 60);
+        $this->assertSame(['v' => 22], $cache->getDataFromFile($file, Cache::JSON, true));
+
+        // Storing through the cache never serves the previous version
+        $cache->storeData($file, ['v' => 3], Cache::JSON, true);
+        $this->assertSame(['v' => 3], $cache->getDataFromFile($file, Cache::JSON, true));
+
+        putenv('PSFS_CACHE_READ_MEMOIZE=false');
+        try {
+            file_put_contents($file, '{"v":4}');
+            touch($file, time() - 120);
+            $this->assertSame(['v' => 4], $cache->getDataFromFile($file, Cache::JSON, true));
+        } finally {
+            putenv('PSFS_CACHE_READ_MEMOIZE');
+        }
+    }
+
+    public function testFilesModifiedJustNowAreNeverMemoized(): void
+    {
+        $cache = $this->getInstance();
+        $file = CACHE_DIR . DIRECTORY_SEPARATOR . 'fresh-state.json';
+        file_put_contents($file, '{"v":1}');
+        $this->assertSame(['v' => 1], $cache->getDataFromFile($file, Cache::JSON, true));
+        file_put_contents($file, '{"v":2}');
+        $this->assertSame(['v' => 2], $cache->getDataFromFile($file, Cache::JSON, true));
+    }
+
     public function testReadFromCacheCanIgnoreExpiration(): void
     {
         $cache = $this->getInstance();

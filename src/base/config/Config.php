@@ -92,6 +92,10 @@ class Config
         'security.headers.frame_options', // SAMEORIGIN (default), DENY or off (deprecated)
         'security.hsts.max_age', // Seconds for Strict-Transport-Security on HTTPS requests, 0 (default) does not send it
         'security.csp', // Content-Security-Policy value, empty (default) does not send it
+        'router.match.indexed', // false matches every route with regular expressions on each request (deprecated)
+        'cache.read.memoize', // false decodes config/routes/domains state files on every read (deprecated)
+        'cache.reflections.memoize', // false reads the reflection cache files on every call (deprecated)
+        'i18n.catalog.in_session', // true stores the translation catalog in every session (deprecated)
         'cache.read.never_expire', // true serves expired cache entries read without a callback forever (deprecated)
         'cache.flush.legacy', // true keeps the response cache from being purged after writes (deprecated)
         'api.transaction.on_read', // true opens a database transaction on GET/HEAD API requests (deprecated)
