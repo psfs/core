@@ -1410,11 +1410,60 @@ final class ApiCoreCoverageTest extends TestCase
             new ApiCoverageFailingSaveRecord(),
         ]);
 
-        $source->callSaveBulkForTests();
+        putenv('PSFS_API_BULK_COMMIT_EVERY=1');
+        try {
+            $source->callSaveBulkForTests();
+        } finally {
+            putenv('PSFS_API_BULK_COMMIT_EVERY');
+        }
 
         self::assertSame(1, $source->bulkSavedCount);
         self::assertSame(1, $source->writeConnection->commitCalls);
         self::assertSame(1, $source->writeConnection->rollbackCalls);
+    }
+
+    public function testApiTraitSaveBulkCommitsOncePerBlock(): void
+    {
+        $source = new ApiCoverageApiTraitSourceDouble();
+        $source->setListForTests(array_map(static fn () => new ApiCoverageActiveRecord(), range(1, 250)));
+
+        $source->callSaveBulkForTests();
+
+        self::assertSame(250, $source->bulkSavedCount);
+        self::assertSame(3, $source->writeConnection->commitCalls, '100 + 100 + 50');
+        self::assertSame(0, $source->writeConnection->rollbackCalls);
+    }
+
+    public function testApiTraitRebuildsTheRowsOfAFailedBlockFromTheRequest(): void
+    {
+        $source = new ApiCoverageApiTraitSourceDouble();
+        $stale = new ApiCoverageActiveRecord();
+        $source->setListForTests([$stale]);
+        (new \ReflectionProperty($source, 'data'))->setValue($source, ['k' => ['name' => 'row']]);
+        (new \ReflectionProperty($source, 'bulkSourceKeys'))->setValue($source, ['k']);
+
+        (new \ReflectionMethod($source, 'rebuildBulkModels'))->invoke($source, [0]);
+
+        $list = (new \ReflectionProperty($source, 'list'))->getValue($source);
+        self::assertInstanceOf(ActiveRecordInterface::class, $list[0]);
+        self::assertNotSame($stale, $list[0], 'a rolled back model is replaced by a fresh one');
+    }
+
+    public function testApiTraitSaveBulkReplaysAFailedBlockRowByRow(): void
+    {
+        $source = new ApiCoverageApiTraitSourceDouble();
+        $source->setListForTests([
+            new ApiCoverageActiveRecord(),
+            new ApiCoverageActiveRecord(),
+            new ApiCoverageFailingSaveRecord(),
+            new ApiCoverageActiveRecord(),
+        ]);
+
+        $source->callSaveBulkForTests();
+
+        self::assertSame(3, $source->bulkSavedCount, 'every valid row is stored, only the invalid one is lost');
+        self::assertSame(3, $source->writeConnection->commitCalls);
+        self::assertSame(2, $source->writeConnection->rollbackCalls, 'the block, then the invalid row');
     }
 
     public function testManagerFormEndpointReturnsTheJsonContractForAnEmptyTableMap(): void
