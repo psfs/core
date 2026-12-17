@@ -167,8 +167,25 @@ class RequestHelper
         CorsLifecycleHelper::apply(
             $allowedOrigin,
             $request->getMethod() === Request::VERB_OPTIONS,
-            self::getCorsHeaders()
+            self::getCorsHeaders(),
+            self::allowsCorsCredentials($corsEnabled)
         );
+    }
+
+    /**
+     * A wildcard cors.enabled reflects any Origin, so it must not be combined with credentials: any site could
+     * read authenticated responses. cors.wildcard.credentials=true restores the previous behaviour (deprecated).
+     * Explicit allowlists and regular expressions keep sending the credentials header.
+     */
+    public static function allowsCorsCredentials(mixed $corsEnabled): bool
+    {
+        return '*' !== $corsEnabled
+            || CompatHelper::legacyEnabled(
+                'cors.wildcard.credentials',
+                false,
+                'cors.enabled=* with cors.wildcard.credentials=true lets any site read authenticated responses; '
+                . 'list the allowed origins instead. This switch will be removed'
+            );
     }
 
     /**

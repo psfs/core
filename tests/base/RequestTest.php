@@ -59,7 +59,26 @@ class RequestTest extends TestCase
             'h_authorization' => 'Bearer query-fallback',
         ]);
 
-        $this->assertSame('Bearer query-fallback', $request->getHeader('Authorization'));
+        $this->assertNull($request->getHeader('Authorization'), 'credentials in the query string are ignored by default');
+
+        putenv('PSFS_REQUEST_HEADER_QUERY_SENSITIVE=true');
+        try {
+            $this->assertSame('Bearer query-fallback', $request->getHeader('Authorization'));
+        } finally {
+            putenv('PSFS_REQUEST_HEADER_QUERY_SENSITIVE');
+        }
+    }
+
+    public function testNonSensitiveHeadersKeepTheQueryFallback(): void
+    {
+        $request = Request::getInstance();
+        $request->setServer([]);
+        $queryProperty = new \ReflectionProperty($request, 'query');
+        $queryProperty->setValue($request, ['h_x-api-lang' => 'es_ES', 'h_x-forwarded-for' => '10.0.0.1', 'h_referer' => 'https://evil.test/']);
+
+        $this->assertSame('es_ES', $request->getHeader('X-API-LANG'));
+        $this->assertNull($request->getHeader('X-Forwarded-For'));
+        $this->assertNull($request->getHeader('Referer'));
     }
 
     public function testRequestDataExtractionAndCollections(): void

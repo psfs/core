@@ -88,7 +88,7 @@
             try {
                 bootbox.dialog({
                     title: "{{ get_config("platform.name") | default("PSFS") }}",
-                    message: "{{ getFlash("callback_message") | raw }}",
+                    message: {{ getFlash("callback_message") | default("") | json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT')) | raw }},
                     buttons: {
                         success: {
                             label: "{{ "Accept" | trans }}",

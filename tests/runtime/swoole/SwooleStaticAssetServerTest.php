@@ -2,6 +2,7 @@
 
 namespace PSFS\tests\runtime\swoole;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use PSFS\runtime\swoole\SwooleStaticAssetServer;
 
@@ -54,6 +55,52 @@ class SwooleStaticAssetServerTest extends TestCase
             $this->assertSame('body{color:red;}', $response->body);
         } finally {
             @unlink($assetPath);
+        }
+    }
+
+    #[DataProvider('unservableFilesProvider')]
+    public function testTryServeRefusesHiddenAndExecutableFiles(string $name): void
+    {
+        $server = new SwooleStaticAssetServer();
+        $response = new SwooleStaticResponseDouble();
+        $path = WEB_DIR . DIRECTORY_SEPARATOR . $name;
+        file_put_contents($path, 'secret');
+
+        try {
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $_SERVER['REQUEST_URI'] = '/' . $name;
+            $this->assertFalse($server->tryServe($response));
+            $this->assertSame('', $response->body);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public static function unservableFilesProvider(): array
+    {
+        return [['.env'], ['.htaccess'], ['tmp-source.php'], ['tmp-source.PHP'], ['tmp-dump.sql']];
+    }
+
+    public function testTryServeHonoursTheExtensionAllowlist(): void
+    {
+        $server = new SwooleStaticAssetServer();
+        $response = new SwooleStaticResponseDouble();
+        $css = WEB_DIR . DIRECTORY_SEPARATOR . 'tmp-allow.css';
+        $txt = WEB_DIR . DIRECTORY_SEPARATOR . 'tmp-allow.txt';
+        file_put_contents($css, 'a{}');
+        file_put_contents($txt, 'hello');
+        putenv('PSFS_SWOOLE_STATIC_ALLOWED_EXTENSIONS=css, js');
+
+        try {
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $_SERVER['REQUEST_URI'] = '/tmp-allow.css';
+            $this->assertTrue($server->tryServe($response));
+            $_SERVER['REQUEST_URI'] = '/tmp-allow.txt';
+            $this->assertFalse($server->tryServe($response));
+        } finally {
+            putenv('PSFS_SWOOLE_STATIC_ALLOWED_EXTENSIONS');
+            @unlink($css);
+            @unlink($txt);
         }
     }
 

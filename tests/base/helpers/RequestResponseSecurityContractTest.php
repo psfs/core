@@ -129,9 +129,35 @@ class RequestResponseSecurityContractTest extends TestCase
         ResponseHelper::$headers_sent = [];
         RequestHelper::checkCORS();
 
-        $this->assertSame('true', ResponseHelper::$headers_sent['access-control-allow-credentials'] ?? null);
+        $this->assertArrayNotHasKey('access-control-allow-credentials', ResponseHelper::$headers_sent);
         $this->assertSame('https://spa.example.com', ResponseHelper::$headers_sent['access-control-allow-origin'] ?? null);
         $this->assertSame('Origin', ResponseHelper::$headers_sent['vary'] ?? null);
+    }
+
+    public function testWildcardCorsKeepsCredentialsWhenTheLegacySwitchIsSet(): void
+    {
+        $config = $this->configBackup;
+        $config['cors.enabled'] = '*';
+        Config::save($config, []);
+        Config::getInstance()->loadConfigData(true);
+        $request = Request::getInstance();
+        $request->setServer(['REQUEST_METHOD' => 'GET', 'HTTP_ORIGIN' => 'https://spa.example.com/app']);
+
+        putenv('PSFS_CORS_WILDCARD_CREDENTIALS=true');
+        try {
+            ResponseHelper::$headers_sent = [];
+            RequestHelper::checkCORS();
+            $this->assertSame('true', ResponseHelper::$headers_sent['access-control-allow-credentials'] ?? null);
+        } finally {
+            putenv('PSFS_CORS_WILDCARD_CREDENTIALS');
+        }
+    }
+
+    public function testExplicitCorsAllowlistKeepsCredentials(): void
+    {
+        $this->assertTrue(RequestHelper::allowsCorsCredentials('https://allowed.example.com'));
+        $this->assertTrue(RequestHelper::allowsCorsCredentials(['https://a.example.com']));
+        $this->assertFalse(RequestHelper::allowsCorsCredentials('*'));
     }
 
     public function testCheckCorsSkipsHeadersWhenOriginIsNotAllowed(): void

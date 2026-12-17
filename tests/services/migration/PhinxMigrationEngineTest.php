@@ -37,6 +37,22 @@ class PhinxMigrationEngineTest extends TestCase
         $this->assertIsBool($engineWithoutChecker->isAvailable());
     }
 
+    public function testRuntimeConfigWithCredentialsIsOwnerOnly(): void
+    {
+        $runner = new ConfigInspectingCommandRunner();
+        $engine = new PhinxMigrationEngine(
+            $runner,
+            new StaticPhinxConfigFactory('psfs_test'),
+            new SqlStatementSplitter(),
+            static fn(string $binary): bool => true
+        );
+
+        $engine->migrate(new MigrationExecutionContext('Client', '/tmp/config', '/tmp/migrations', false));
+
+        $this->assertNotNull($runner->fileMode, 'the runtime config must exist while phinx runs');
+        $this->assertSame(0600, $runner->fileMode & 0777);
+    }
+
     public function testMigrateBuildsCommandAndUsesDryRunWhenSimulate(): void
     {
         $runner = new CapturingCommandRunner(['exit_code' => 0, 'output' => 'migrated']);
@@ -326,5 +342,23 @@ final class CapturingCommandRunner extends CommandRunner
         $this->lastCommand = $command;
         $this->lastCwd = $cwd;
         return $this->nextResult;
+    }
+}
+
+final class ConfigInspectingCommandRunner extends CommandRunner
+{
+    public ?int $fileMode = null;
+
+    public function __construct()
+    {
+    }
+
+    public function run(string $command, ?string $cwd = null): array
+    {
+        if (1 === preg_match("/ -c '([^']+)' /", $command, $matches) && is_file($matches[1])) {
+            clearstatcache(true, $matches[1]);
+            $this->fileMode = fileperms($matches[1]);
+        }
+        return ['exit_code' => 0, 'output' => 'ok'];
     }
 }

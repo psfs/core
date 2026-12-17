@@ -159,6 +159,35 @@ class AdminFrontendUsersControllerTest extends TestCase
         self::assertSame('alice', $controller->savedValues['username']);
     }
 
+    public function testUpdateAppliesThePasswordPolicy(): void
+    {
+        $controller = new AdminFrontendUsersControllerProbe([
+            'values' => ['password' => 'a', 'profile' => '889a3a791b3875cfae413574b53da4bb8a90d53e'],
+        ]);
+
+        $response = json_decode($controller->update('alice'), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame(422, $controller->statusCode);
+        self::assertFalse($response['ok']);
+        self::assertArrayHasKey('password', $response['errors']);
+        self::assertFalse($controller->saved);
+    }
+
+    public function testUpdateSkipsThePasswordPolicyWhenTheLegacySwitchIsSet(): void
+    {
+        putenv('PSFS_SECURITY_PASSWORD_POLICY_ON_UPDATE=false');
+        try {
+            $controller = new AdminFrontendUsersControllerProbe([
+                'values' => ['password' => 'a', 'profile' => '889a3a791b3875cfae413574b53da4bb8a90d53e'],
+            ]);
+            $response = json_decode($controller->update('alice'), true, 512, JSON_THROW_ON_ERROR);
+            self::assertTrue($response['ok'], json_encode($response));
+            self::assertTrue($controller->saved);
+        } finally {
+            putenv('PSFS_SECURITY_PASSWORD_POLICY_ON_UPDATE');
+        }
+    }
+
     public function testUpdateReturnsNotFoundForAnUnknownUser(): void
     {
         $controller = new AdminFrontendUsersControllerProbe([

@@ -66,6 +66,26 @@ class UserController extends Admin
         return array_values(array_unique($allowed));
     }
 
+    /**
+     * Compares scheme, host and port, a plain prefix check accepts https://app.example.com.evil.com/
+     */
+    public static function isSameOrigin(string $url, string $rootUrl): bool
+    {
+        $target = parse_url($url);
+        $root = parse_url($rootUrl);
+        if (!is_array($target) || !is_array($root) || !isset($target['host'], $root['host'])) {
+            return false;
+        }
+        return self::originOf($target) === self::originOf($root);
+    }
+
+    private static function originOf(array $parts): string
+    {
+        $scheme = strtolower($parts['scheme'] ?? 'http');
+        $port = $parts['port'] ?? ('https' === $scheme ? 443 : 80);
+        return $scheme . '://' . strtolower($parts['host']) . ':' . $port;
+    }
+
     private static function resolveSwitchLocale(string $requestedLocale, string $defaultLocale): string
     {
         $normalized = self::normalizeLocaleCode($requestedLocale);
@@ -194,7 +214,7 @@ class UserController extends Admin
         $rootUrl = Request::getInstance()->getRootUrl();
         if (is_string($referer)
             && '' !== trim($referer)
-            && ('' === $rootUrl || str_starts_with($referer, $rootUrl))) {
+            && ('' === $rootUrl || self::isSameOrigin($referer, $rootUrl))) {
             ResponseHelper::setHeader('HTTP/1.1 302 Found');
             ResponseHelper::setHeader('Location: ' . $referer);
             return '';

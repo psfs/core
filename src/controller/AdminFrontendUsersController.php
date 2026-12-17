@@ -13,6 +13,7 @@ use PSFS\base\types\helpers\attributes\HttpMethod;
 use PSFS\base\types\helpers\attributes\Route;
 use PSFS\base\types\helpers\attributes\Visible;
 use PSFS\base\types\helpers\AdminPasswordPolicy;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\controller\base\Admin;
 use PSFS\services\AdminServices;
 
@@ -118,6 +119,13 @@ class AdminFrontendUsersController extends Admin
             ), 422);
         }
 
+        $passwordErrors = $this->updatedPasswordErrors($form->getFieldValue('password'));
+        if ($passwordErrors) {
+            return $this->json(AdminApiResponse::failure(t('Invalid user'), [
+                'password' => $passwordErrors,
+            ]), 422);
+        }
+
         if (!$this->saveUser($form->getData())) {
             return $this->json(AdminApiResponse::failure(
                 t('Error while saving administrators, please verify filesystem permissions')
@@ -125,6 +133,25 @@ class AdminFrontendUsersController extends Admin
         }
 
         return $this->json(AdminApiResponse::success([], t('User updated successfully')));
+    }
+
+    /**
+     * The password policy also applies when a password is changed through update. An empty value keeps the
+     * current one. security.password_policy.on_update=false restores the previous behaviour (deprecated).
+     * @return string[]
+     */
+    private function updatedPasswordErrors(mixed $password): array
+    {
+        if (!is_string($password) || '' === $password) {
+            return [];
+        }
+        $legacy = CompatHelper::legacyEnabled(
+            'security.password_policy.on_update',
+            true,
+            'security.password_policy.on_update=false lets the admin users API set passwords that '
+            . 'break the password policy; this switch will be removed'
+        );
+        return $legacy ? [] : AdminPasswordPolicy::validateNewPassword($password);
     }
 
     #[HttpMethod('DELETE')]

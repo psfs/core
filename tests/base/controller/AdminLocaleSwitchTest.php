@@ -2,6 +2,7 @@
 
 namespace PSFS\tests\base\controller;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use PSFS\base\Request;
 use PSFS\base\Security;
@@ -72,5 +73,25 @@ class AdminLocaleSwitchTest extends TestCase
         $security = Security::getInstance();
         $this->assertSame('es', $security->getSessionKey(I18nHelper::PSFS_SESSION_LANGUAGE_KEY));
         $this->assertSame('es_ES', $security->getSessionKey(I18nHelper::PSFS_SESSION_LOCALE_KEY));
+    }
+
+    #[DataProvider('originProvider')]
+    public function testIsSameOriginComparesSchemeHostAndPort(string $url, bool $expected): void
+    {
+        $this->assertSame($expected, UserController::isSameOrigin($url, 'https://app.example.com'));
+    }
+
+    public static function originProvider(): array
+    {
+        return [
+            'same origin' => ['https://app.example.com/admin/setup', true],
+            'default port explicit' => ['https://app.example.com:443/x', true],
+            'case insensitive host' => ['https://APP.example.com/x', true],
+            'suffix attack' => ['https://app.example.com.evil.test/', false],
+            'userinfo trick' => ['https://app.example.com@evil.test/', false],
+            'other scheme' => ['http://app.example.com/', false],
+            'other port' => ['https://app.example.com:8443/', false],
+            'not a url' => ['//evil.test', false],
+        ];
     }
 }

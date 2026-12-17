@@ -270,11 +270,18 @@ PHP;
         $config = $this->configFactory->createForModule($context->getModule(), $context->getMigrationDir());
         $runtimeDir = CACHE_DIR . DIRECTORY_SEPARATOR . 'migrations' . DIRECTORY_SEPARATOR . 'phinx';
         if (!is_dir($runtimeDir)) {
-            mkdir($runtimeDir, 0777, true);
+            mkdir($runtimeDir, 0700, true);
         }
         $path = $runtimeDir . DIRECTORY_SEPARATOR . $this->buildRuntimeConfigFilename($context->getModule());
         $payload = "<?php\nreturn " . var_export($config, true) . ";\n";
-        file_put_contents($path, $payload);
+        // the file holds the database credentials: owner-only from the first byte
+        $previousUmask = umask(0077);
+        try {
+            file_put_contents($path, $payload);
+            chmod($path, 0600);
+        } finally {
+            umask($previousUmask);
+        }
 
         return $path;
     }

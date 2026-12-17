@@ -4,6 +4,7 @@ namespace PSFS\base;
 
 use PSFS\base\exception\RequestTerminationException;
 use PSFS\base\runtime\RuntimeMode;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\RequestPayloadHelper;
 use PSFS\base\types\helpers\ServerHelper;
 use PSFS\base\types\traits\Helper\ServerTrait;
@@ -24,6 +25,11 @@ class Request
     const VERB_OPTIONS = 'OPTIONS';
     const VERB_HEAD = 'HEAD';
     const VERB_PATCH = 'PATCH';
+    private const QUERY_SENSITIVE_HEADERS = [
+        'authorization', 'proxy-authorization', 'cookie', 'referer', 'origin', 'host',
+        'x-api-sec-token', 'x-psfs-csrf', 'forwarded', 'x-forwarded-for', 'x-forwarded-host',
+        'x-forwarded-proto', 'x-real-ip', 'client-ip', 'cf-connecting-ip', 'true-client-ip',
+    ];
 
     /**
      * @var array
@@ -119,6 +125,21 @@ class Request
     }
 
     /**
+     * The ?h_<name>= fallback must not carry credentials or values that identify the client (they would end up in
+     * URLs, logs and Referer, or let a client spoof them). request.header.query_sensitive=true restores it (deprecated).
+     */
+    private function allowsQueryHeader(string $name): bool
+    {
+        return !in_array(strtolower($name), self::QUERY_SENSITIVE_HEADERS, true)
+            || CompatHelper::legacyEnabled(
+                'request.header.query_sensitive',
+                false,
+                'request.header.query_sensitive=true reads credentials and client identity headers from the query '
+                . 'string (?h_<name>=); this switch will be removed'
+            );
+    }
+
+    /**
      * @param string $name
      * @param string|null $default
      * @return string|null
@@ -129,7 +150,7 @@ class Request
         if ($this->hasHeader($name)) {
             $header = $this->header[$name];
         } else {
-            if (array_key_exists('h_' . strtolower($name), $this->query)) {
+            if (array_key_exists('h_' . strtolower($name), $this->query) && $this->allowsQueryHeader($name)) {
                 $header = $this->query['h_' . strtolower($name)];
             } else {
                 if (array_key_exists('HTTP_' . strtoupper(str_replace('-', '_', $name)), $this->server)) {

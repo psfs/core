@@ -2,8 +2,11 @@
 
 namespace PSFS\runtime\swoole;
 
+use PSFS\base\types\helpers\LogHelper;
+
 class SwooleStaticAssetServer
 {
+    private const BLOCKED_EXTENSIONS = ['php', 'phtml', 'phar', 'inc', 'twig', 'env', 'ini', 'sql', 'log', 'bak', 'lock'];
     private const STATIC_MIME_MAP = [
         'css' => 'text/css; charset=utf-8',
         'js' => 'application/javascript; charset=utf-8',
@@ -114,7 +117,7 @@ class SwooleStaticAssetServer
     private function resolveCandidateAssetPath(string $relativePath, ?string $symlinkMount = null): ?string
     {
         $publicRoot = realpath(WEB_DIR);
-        if ($publicRoot === false) {
+        if ($publicRoot === false || !$this->isServablePath($relativePath)) {
             return null;
         }
 
@@ -128,6 +131,43 @@ class SwooleStaticAssetServer
         }
 
         return $candidate;
+    }
+
+    /**
+     * Never serves hidden files or directories (.env, .git, .htaccess) nor executable sources, even if they
+     * sit in the public directory. swoole.static.allowed_extensions (CSV) restricts the served extensions
+     * further, empty (default) allows any other extension.
+     */
+    private function isServablePath(string $relativePath): bool
+    {
+        if ($this->hasHiddenSegment($relativePath)) {
+            return false;
+        }
+        $extension = strtolower(pathinfo($relativePath, PATHINFO_EXTENSION));
+        if (in_array($extension, self::BLOCKED_EXTENSIONS, true)) {
+            return false;
+        }
+        $allowed = $this->allowedExtensions();
+        return [] === $allowed || in_array($extension, $allowed, true);
+    }
+
+    private function hasHiddenSegment(string $relativePath): bool
+    {
+        foreach (explode('/', str_replace('\\', '/', $relativePath)) as $segment) {
+            if (str_starts_with($segment, '.') && '.well-known' !== $segment) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return string[]
+     */
+    private function allowedExtensions(): array
+    {
+        $configured = strtolower((string)LogHelper::setting('swoole.static.allowed_extensions', ''));
+        return array_values(array_filter(array_map('trim', explode(',', $configured))));
     }
 
     private function isWithinAllowedStaticRoot(

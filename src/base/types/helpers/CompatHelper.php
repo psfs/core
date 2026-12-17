@@ -26,6 +26,18 @@ final class CompatHelper
         return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $default;
     }
 
+    /**
+     * True when a boolean switch has been moved away from its secure default, which is reported once as deprecated.
+     */
+    public static function legacyEnabled(string $key, bool $secureDefault, string $message): bool
+    {
+        if (self::flag($key, $secureDefault) === $secureDefault) {
+            return false;
+        }
+        self::warnOnce($key, $message);
+        return true;
+    }
+
     public static function int(string $key, int $default): int
     {
         $value = LogHelper::setting($key);

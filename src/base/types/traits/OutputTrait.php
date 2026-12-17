@@ -14,6 +14,7 @@ use PSFS\base\Template;
 use PSFS\base\types\helpers\EventHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\ResponseHelper;
+use PSFS\base\types\helpers\SecurityHeadersHelper;
 
 /**
  * @package PSFS\base\types\traits
@@ -143,6 +144,7 @@ trait OutputTrait
         ResponseHelper::setAuthHeaders($this->isPublicZone());
         ResponseHelper::setCookieHeaders($cookies);
         ResponseHelper::setHeader('Content-type: ' . $contentType);
+        SecurityHeadersHelper::apply(ResponseHelper::isSecureRequest());
     }
 
     /**

@@ -31,6 +31,11 @@ docker compose logs php | grep '\[Compat\]'
 | `__limit` of the generic API lists | Capped to `api.max.limit` (1000) and `__limit=-1` returns that many rows; the response carries `X-PSFS-Limit-Capped` | `api.limit.unbounded=true` | Yes |
 | `/{module}/api/doc` resources | `memory_limit` raised to `api.doc.memory_limit` (512M) and `max_execution_time` to `api.doc.max_execution_time` (120 s) | `api.doc.memory_limit=-1`, `api.doc.max_execution_time=0` | Yes |
 | PHP session cookie | `HttpOnly`, `Path=/`, `SameSite=Lax` and `Secure` on HTTPS requests | `session.cookie.samesite=legacy` (no `SameSite`), `session.cookie.secure=false` | `legacy` only |
+| Admin users API `PUT /admin/api/v2/users/{username}` | The password policy (10+ characters, upper/lower case, digit, symbol) is applied, as it already was on create | `security.password_policy.on_update=false` | Yes |
+| `?h_<name>=` query fallback of `Request::getHeader()` | Ignored for `Authorization`, `Cookie`, `Referer`, `Origin`, `Host`, `X-API-SEC-TOKEN`, `X-PSFS-CSRF` and the forwarding headers (`X-Forwarded-*`, `X-Real-IP`, `Forwarded`, ...); other headers such as `X-API-LANG` keep working | `request.header.query_sensitive=true` | Yes |
+| `cors.enabled=*` | Reflects the `Origin` but no longer sends `Access-Control-Allow-Credentials`. Explicit origin lists and regular expressions are unchanged | `cors.wildcard.credentials=true` | Yes |
+| Browser hardening headers | Every response sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-Frame-Options: SAMEORIGIN`. A header the application already set is never overwritten | `security.headers=false` (all), `security.headers.frame_options=off` (only the frame header) | Yes |
+| `admin.whitelist` and reverse proxies | Not changed yet: while `admin.whitelist.trusted_proxies` is unset the forwarding headers are trusted from any client, as before | Set `admin.whitelist.trusted_proxies` (see below) | Yes, while it is unset |
 
 Notes:
 
@@ -41,12 +46,36 @@ Notes:
   if the real page size is larger.
 - `session.cookie.samesite` accepts `Lax` (default), `Strict`, `None` (needs a `Secure` cookie, otherwise `Lax` is
   used) and `legacy`. `session.cookie.secure` accepts `auto` (default), `true` and `false`.
+- **Admin whitelist behind a proxy.** `admin.whitelist` takes the client IP from `X-Forwarded-For`, `X-Real-IP`
+  and similar headers, which a client can set itself when no proxy overwrites them. Set
+  `admin.whitelist.trusted_proxies` (CSV of IPs or CIDR ranges, e.g. `10.0.0.5,10.0.0.0/16`) to your reverse proxies:
+  behind an AWS ALB, whose addresses change, use the CIDR of the subnets it runs in. The
+  headers are then read only for requests that come from them, and any other request is judged by its connection
+  address. It is not enabled by default because it would lock out deployments whose proxy address is not known to
+  the application; the `[Compat]` warning reminds you until it is set.
+- `security.headers.frame_options` accepts `SAMEORIGIN` (default), `DENY` and `off`. Two more headers are opt-in
+  because a wrong value breaks sites: `security.hsts.max_age` (seconds, HTTPS requests only) sends
+  `Strict-Transport-Security`, and `security.csp` sends its value as `Content-Security-Policy`.
+- `cors.wildcard.credentials` only matters with `cors.enabled=*`. To let a browser send cookies or an
+  `Authorization` header cross-site, list the origins in `cors.enabled` instead.
 - Unknown `type` values of `/api/doc` fall back to `psfs`, and the in-process cache keeps at most 16 documents.
 
 ## Changes without a switch
 
 These are bug fixes: no project should depend on the previous behaviour.
 
+- **Admin whitelist path match.** `/ADMIN/config` is now treated as `/admin/config`: the router matches the path
+  case-insensitively and the whitelist did not, so the whitelist was skipped.
+- **Locale switch redirect.** `/admin/locale/{locale}` only returns to the `Referer` when scheme, host and port
+  equal the application's. A prefix check accepted `https://app.example.com.evil.test/`.
+- **Form fields.** The value of a `textarea` is HTML-escaped (it was printed raw, so `</textarea><script>` ran).
+  The flash message of the base template is emitted as a JSON string. Validation errors keep their `<strong>`
+  markup.
+- **Swoole static server.** It never serves hidden files or directories (`.env`, `.git`, `.htaccess`; `.well-known`
+  is allowed) nor `php`, `phtml`, `phar`, `inc`, `twig`, `env`, `ini`, `sql`, `log`, `bak` or `lock` files. The
+  optional `swoole.static.allowed_extensions` (CSV) limits the served extensions further.
+- **Migration runtime config.** The temporary Phinx configuration, which holds the database credentials, is created
+  in a `0700` directory with `0600` permissions.
 - **Admin area check.** `restricted` and the `/admin` gate now look at the same normalised path the router
   matches. A request such as `//x/admin/config` used to skip them.
 - **Production JavaScript bundle.** When the sources of a bundle change and an older bundle exists, the bundle is

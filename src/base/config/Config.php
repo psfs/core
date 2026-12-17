@@ -84,6 +84,15 @@ class Config
         'log.level', // Min log level to record (default WARNING). Env override: PSFS_LOG_LEVEL (PSFS_LOG_LEVEL_<CHANNEL> per channel)
         'log.output', // Logger sink target (file|stdout|stderr). Env override: PSFS_LOG_OUTPUT
         'log.format', // Logger format (line|json). Env override: PSFS_LOG_FORMAT
+        'admin.whitelist.trusted_proxies', // Compat: IPs (CSV) of the reverse proxies whose X-Forwarded-For/X-Real-IP are trusted by admin.whitelist; unset trusts the headers from anyone (deprecated)
+        'security.password_policy.on_update', // Compat: false skips the password policy in the admin users update API (deprecated, default true)
+        'request.header.query_sensitive', // Compat: true reads Authorization, Cookie, Referer, X-Forwarded-* ... from ?h_<name>= (deprecated, default false)
+        'cors.wildcard.credentials', // Compat: true sends Access-Control-Allow-Credentials with cors.enabled=* (deprecated, default false)
+        'security.headers', // false disables the browser hardening headers (deprecated, default true)
+        'security.headers.frame_options', // SAMEORIGIN (default), DENY or off (deprecated)
+        'security.hsts.max_age', // Seconds for Strict-Transport-Security on HTTPS requests, 0 (default) does not send it
+        'security.csp', // Content-Security-Policy value, empty (default) does not send it
+        'swoole.static.allowed_extensions', // CSV allowlist of extensions served by the Swoole static server, empty serves any non-blocked one
         'log.syslog.host', // Remote syslog host; enables the syslog channel (additive to log.output). Env override: PSFS_LOG_SYSLOG_HOST
         'log.syslog.port', // Remote syslog port (default 514)
         'log.syslog.protocol', // Syslog transport (udp|tcp, default udp)

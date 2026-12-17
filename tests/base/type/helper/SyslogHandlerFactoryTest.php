@@ -5,6 +5,7 @@ namespace PSFS\tests\base\type\helper;
 use Monolog\Level;
 use Monolog\Handler\WhatFailureGroupHandler;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use PSFS\base\types\helpers\SyslogHandlerFactory;
 use PSFS\base\types\helpers\SyslogSocketHandler;
@@ -24,9 +25,7 @@ class SyslogHandlerFactoryTest extends TestCase
         $this->assertNull(SyslogHandlerFactory::create('PSFS'));
     }
 
-    /**
-     * @dataProvider rfcProvider
-     */
+    #[DataProvider('rfcProvider')]
     public function testTcpDeliversRfcMessage(string $rfc, string $pattern): void
     {
         $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);

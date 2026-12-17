@@ -34,7 +34,7 @@
                     onfocus="$(this).parent().removeClass('has-error').find('.alert').remove();"
                 {% endif %}
                   placeholder="{{ field.placeholder|default(field.name) }}"
-        >{{ field.value | raw }}</textarea>
+        >{{ field.value }}</textarea>
             </div>
         {% elseif field.type == 'select' %}
             {% if field.hasLabel %}<label class="control-label{% if field.class %} col-md-4{% endif %}" for="{{ field.id }}">{{ field.label|default(field.name) }}</label>{% endif %}
