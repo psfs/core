@@ -90,12 +90,19 @@ if ($runningAsVendor) {
 // -----------------------------------------------------------------------------
 // 5. Load modules autoloader
 // -----------------------------------------------------------------------------
+// PSFS_MODULES_AUTOLOAD_DEPTH (e.g. 2) limits how deep CORE_DIR is scanned, unset scans it all as before.
+// The scan runs once: functions.php skips its own when this one has been done.
 if(file_exists(CORE_DIR)) {
     $finder = new Finder();
-    $files = $finder->files()->in(CORE_DIR)->name('autoload.php');
-    foreach ($files as $file) {
+    $finder->files()->in(CORE_DIR)->name('autoload.php');
+    $autoloadDepth = getenv('PSFS_MODULES_AUTOLOAD_DEPTH');
+    if (false !== $autoloadDepth && ctype_digit($autoloadDepth) && (int)$autoloadDepth > 0) {
+        $finder->depth('< ' . (int)$autoloadDepth);
+    }
+    foreach ($finder as $file) {
         require_once $file->getRealPath();
     }
+    defined('PSFS_MODULES_AUTOLOADED') || define('PSFS_MODULES_AUTOLOADED', true);
 }
 
 

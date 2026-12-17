@@ -22,7 +22,7 @@ if (!function_exists('pre')) {
     }
 }
 
-if (file_exists(CORE_DIR)) {
+if (!defined('PSFS_MODULES_AUTOLOADED') && file_exists(CORE_DIR)) {
     $loaded_files = [];
     // Modules autoload
     $finder = new Finder();

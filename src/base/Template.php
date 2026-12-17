@@ -274,7 +274,8 @@ class Template
         $this->tpl = new Environment($loader, array(
             'cache' => CACHE_DIR . DIRECTORY_SEPARATOR . 'twig',
             'debug' => (bool)$this->debug,
-            'auto_reload' => Config::getParam('twig.autoreload', true),
+            // Checking every template mtime on each render only pays off while developing; twig.autoreload=true restores it
+            'auto_reload' => (bool)Config::getParam('twig.autoreload', (bool)$this->debug),
         ));
         $this->loadDomains();
     }

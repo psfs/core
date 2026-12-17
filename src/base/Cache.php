@@ -6,6 +6,7 @@ use PSFS\base\config\Config;
 use PSFS\base\exception\ConfigException;
 use PSFS\base\exception\GeneratorException;
 use PSFS\base\types\Api;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\FileHelper;
 use PSFS\base\types\helpers\GeneratorHelper;
 use PSFS\base\types\helpers\Inspector;
@@ -188,14 +189,33 @@ class Cache
         $data = null;
         Inspector::stats('[Cache] Reading data from cache: ' . json_encode(['path' => $path]), Inspector::SCOPE_DEBUG);
         if (file_exists(CACHE_DIR . DIRECTORY_SEPARATOR . $path)) {
-            if (is_callable($function) && $this->hasExpiredCache($path, $expires) && !$ignoreExpiration) {
-                $data = $function();
-                $this->storeData($path, $data, $transform);
-            } else {
-                $data = $this->getDataFromFile($path, $transform);
+            if (!$ignoreExpiration && $this->hasExpiredCache($path, $expires)) {
+                return $this->refreshExpired($path, $function, $transform);
             }
+            $data = $this->getDataFromFile($path, $transform);
         }
         return $data;
+    }
+
+    /**
+     * An expired entry is regenerated with $function when there is one. Without it the entry is a miss, so the
+     * caller regenerates it (cache.read.never_expire=true restores the old behaviour of serving it forever).
+     */
+    private function refreshExpired(string $path, mixed $function, int $transform): mixed
+    {
+        if (is_callable($function)) {
+            $data = $function();
+            $this->storeData($path, $data, $transform);
+            return $data;
+        }
+        if (CompatHelper::legacyEnabled(
+            'cache.read.never_expire',
+            false,
+            'cache.read.never_expire=true serves expired cache entries forever when no regeneration callback is given; this setting will be removed'
+        )) {
+            return $this->getDataFromFile($path, $transform);
+        }
+        return null;
     }
 
     /**
@@ -252,15 +272,30 @@ class Cache
             Inspector::stats('[Cache] Flushing cache', Inspector::SCOPE_DEBUG);
             $action = Security::getInstance()->getSessionKey(self::CACHE_SESSION_VAR);
             if (is_array($action)) {
-                $hashPath = FileHelper::generateCachePath(
-                        $action,
-                        $action['params']
-                    ) . '..' . DIRECTORY_SEPARATOR . ' .. ' . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR;
-                if (!file_exists($hashPath)) {
-                    $hashPath = CACHE_DIR . DIRECTORY_SEPARATOR . $hashPath;
-                }
-                FileHelper::deleteDir($hashPath);
+                $this->purgeControllerCache($action);
             }
         }
+    }
+
+    /**
+     * Writes invalidate every cached response of the controller class (module/Class under cache/json), which is
+     * where the response cache of GET actions lives. cache.flush.legacy=true restores the previous behaviour,
+     * where the computed path never existed and nothing was purged.
+     */
+    private function purgeControllerCache(array $action): void
+    {
+        if (CompatHelper::legacyEnabled(
+            'cache.flush.legacy',
+            false,
+            'cache.flush.legacy=true keeps the response cache from being purged after POST/PUT/DELETE; this setting will be removed'
+        )) {
+            return;
+        }
+        $relative = rtrim(FileHelper::generateCachePath($action, (array)($action['params'] ?? [])), DIRECTORY_SEPARATOR);
+        $controllerPath = dirname($relative, 3);
+        if ('.' === $controllerPath || str_contains($controllerPath, '..')) {
+            return;
+        }
+        FileHelper::deleteDir(CACHE_DIR . DIRECTORY_SEPARATOR . 'json' . DIRECTORY_SEPARATOR . $controllerPath);
     }
 }

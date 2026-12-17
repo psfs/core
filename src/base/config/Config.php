@@ -92,6 +92,9 @@ class Config
         'security.headers.frame_options', // SAMEORIGIN (default), DENY or off (deprecated)
         'security.hsts.max_age', // Seconds for Strict-Transport-Security on HTTPS requests, 0 (default) does not send it
         'security.csp', // Content-Security-Policy value, empty (default) does not send it
+        'cache.read.never_expire', // true serves expired cache entries read without a callback forever (deprecated)
+        'cache.flush.legacy', // true keeps the response cache from being purged after writes (deprecated)
+        'api.transaction.on_read', // true opens a database transaction on GET/HEAD API requests (deprecated)
         'swoole.static.sendfile', // false loads static assets in memory instead of streaming them with sendfile (deprecated)
         'inspector.always_collect', // true collects profiling checkpoints even with profiling disabled (deprecated)
         'inspector.max_entries', // Checkpoints kept per scope (default 2000, 0 = unlimited)
@@ -124,7 +127,7 @@ class Config
         'log.deprecation.mode', // PHP deprecations: off|log|once (default once, one record per message/file/line per process)
         'admin_action', // Default admin url when access to /admin
         'cache.var', // Static cache var
-        'twig.autoreload', // Enable or disable auto reload templates for twig
+        'twig.autoreload', // Auto reload templates for twig, default only in debug mode
         'modules.extend', // Variable for extending the current functionality
         'psfs.auth', // Variable for extending PSFS with the AUTH module
         'errors.strict', // Variable to trace all strict errors

@@ -149,6 +149,57 @@ class CacheTest extends TestCase
         $this->assertFalse($called);
     }
 
+    public function testExpiredEntryWithoutCallbackIsAMissUnlessLegacySwitchIsSet(): void
+    {
+        $cache = $this->getInstance();
+        $path = 'tests' . DIRECTORY_SEPARATOR . sha1(microtime(true) . 'expired');
+        $cache->storeData($path, 'payload', Cache::TEXT);
+
+        $this->assertSame('payload', $cache->readFromCache($path, 300), 'fresh entries are served');
+
+        touch(CACHE_DIR . DIRECTORY_SEPARATOR . $path, time() - 3600);
+        $this->assertNull($cache->readFromCache($path, 300), 'expired entries are not served');
+
+        putenv('PSFS_CACHE_READ_NEVER_EXPIRE=true');
+        try {
+            $this->assertSame('payload', $cache->readFromCache($path, 300));
+        } finally {
+            putenv('PSFS_CACHE_READ_NEVER_EXPIRE');
+        }
+    }
+
+    public function testWritesPurgeTheResponseCacheOfTheControllerUnlessLegacySwitchIsSet(): void
+    {
+        $action = [
+            'class' => 'PSFS\\tests\\FlushProbeController',
+            'http' => 'GET',
+            'slug' => 'flush-probe',
+            'module' => 'FlushProbeModule',
+            'method' => 'list',
+            'params' => [],
+        ];
+        $entry = CACHE_DIR . DIRECTORY_SEPARATOR . 'json' . DIRECTORY_SEPARATOR
+            . \PSFS\base\types\helpers\FileHelper::generateCachePath($action, []);
+        $controllerDir = CACHE_DIR . DIRECTORY_SEPARATOR . 'json' . DIRECTORY_SEPARATOR . 'FlushProbeModule';
+        $purge = new \ReflectionMethod(Cache::class, 'purgeControllerCache');
+        $cache = $this->getInstance();
+
+        mkdir($entry, 0777, true);
+        file_put_contents($entry . 'response', 'cached');
+        try {
+            putenv('PSFS_CACHE_FLUSH_LEGACY=true');
+            $purge->invoke($cache, $action);
+            $this->assertFileExists($entry . 'response', 'legacy mode never purged');
+
+            putenv('PSFS_CACHE_FLUSH_LEGACY');
+            $purge->invoke($cache, $action);
+            $this->assertFileDoesNotExist($entry . 'response');
+        } finally {
+            putenv('PSFS_CACHE_FLUSH_LEGACY');
+            \PSFS\base\types\helpers\FileHelper::deleteDir($controllerDir);
+        }
+    }
+
     public function testReadFromCacheCanIgnoreExpiration(): void
     {
         $cache = $this->getInstance();

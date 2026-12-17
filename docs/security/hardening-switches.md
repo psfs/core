@@ -124,6 +124,16 @@ Every change has a switch, set in the PSFS configuration or as `PSFS_<KEY>` envi
 Not switchable, as they only fix a leak: the Swoole request handler always runs `cleanupAfterRequest` in a
 `finally`, so an exception no longer leaves the previous request's context, session and `$_SESSION` behind.
 
+## Request hot path and cache (phase 3)
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `cache.read.never_expire` | `false` | A cache entry read without a regeneration callback now expires after its TTL, which made the response cache (`cache` TTL of an action) live forever. `true` serves it forever again (deprecated). |
+| `cache.flush.legacy` | `false` | After POST/PUT/DELETE the response cache of the controller (`cache/json/<module>/<Class>`) is purged; the old path never existed, so nothing was removed. `true` keeps the old no-op (deprecated). |
+| `twig.autoreload` | `debug` value | Twig no longer checks every template mtime on each render outside debug mode. Set `twig.autoreload=true` to restore it. Clear `cache/twig` after deploying templates. |
+| `api.transaction.on_read` | `false` | GET/HEAD API requests no longer open a database transaction. `true` restores `BEGIN`/`COMMIT` on reads (deprecated). |
+| `PSFS_MODULES_AUTOLOAD_DEPTH` (env only) | unset | Limits how deep `CORE_DIR` is scanned for module `autoload.php` files (e.g. `2`). Unset scans everything, as before. The scan now runs once per process instead of twice. |
+
 <!-- nav:start -->
 ---
 
