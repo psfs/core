@@ -21,6 +21,8 @@ class AuthHelper
     use AuthTelemetryTrait;
 
     const CRYPTO_VERSION_PREFIX = 'v2:';
+    /** Prefix of the admin auth cookie that carries a signed token instead of the credentials */
+    const COOKIE_TOKEN_PREFIX = 'tk1.';
     const CRYPTO_CIPHER = 'aes-256-gcm';
     const CRYPTO_TAG_LENGTH = 16;
     private const COOKIE_SECRET_CONFIG_PARAM = 'auth.cookie.secret';
@@ -84,6 +86,55 @@ class AuthHelper
             self::logInvalidAuthInput('complex_throttled');
             return self::authTuple();
         }
+        $match = self::matchSignedToken($token, $admins);
+        if (null !== $match) {
+            return $match;
+        }
+        self::logInvalidAuthInput('complex_token_rejected');
+        AuthThrottle::recordFailure(null);
+        return self::authTuple();
+    }
+
+    /**
+     * Admin auth cookie in the token format (auth.cookie.store_password=false): the same signed token as the PSFS
+     * token, so the cookie never holds the password. Cookies in the credentials format are read by getAdminFromCookie.
+     */
+    public static function checkCookieToken(array $admins): array
+    {
+        $cookie = Request::getInstance()->getCookie(self::generateProfileHash());
+        if (!is_string($cookie) || !str_starts_with($cookie, self::COOKIE_TOKEN_PREFIX)) {
+            return self::authTuple();
+        }
+        if (AuthThrottle::isLocked(null)) {
+            self::logInvalidAuthInput('cookie_token_throttled');
+            return self::authTuple();
+        }
+        $match = self::matchSignedToken(substr($cookie, strlen(self::COOKIE_TOKEN_PREFIX)), $admins);
+        if (null !== $match) {
+            return $match;
+        }
+        self::logInvalidAuthInput('cookie_token_rejected');
+        AuthThrottle::recordFailure(null);
+        return self::authTuple();
+    }
+
+    /**
+     * @return string|false the cookie value, false when auth.cookie.secret is missing or invalid
+     */
+    public static function encryptCookieToken(string $user, string $password): false|string
+    {
+        if (null === self::getCookieEncryptionKey()) {
+            return false;
+        }
+        try {
+            return self::COOKIE_TOKEN_PREFIX . self::generateToken($user, $password);
+        } catch (SecurityException) {
+            return false;
+        }
+    }
+
+    private static function matchSignedToken(string $token, array $admins): ?array
+    {
         $requestUserAgent = self::extractRequestUserAgent();
         $now = new \DateTime('now', new \DateTimeZone('UTC'));
         foreach ($admins as $admin => $profile) {
@@ -100,9 +151,7 @@ class AuthHelper
                 return self::authTuple($admin, (string)($profile['hash'] ?? null));
             }
         }
-        self::logInvalidAuthInput('complex_token_rejected');
-        AuthThrottle::recordFailure(null);
-        return self::authTuple();
+        return null;
     }
 
     public static function encrypt(string $data, string $key): string

@@ -5,6 +5,7 @@ namespace PSFS\base;
 use PSFS\base\config\Config;
 use PSFS\base\types\helpers\AdminFileHelper;
 use PSFS\base\types\helpers\AuthHelper;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\ResponseHelper;
 use PSFS\base\types\traits\SecureTrait;
@@ -108,6 +109,10 @@ class Security
             Inspector::stats('[Auth] Checking Basic Auth PSFS');
             [$user, $token] = AuthHelper::checkComplexAuth($admins);
         }
+        if (empty($user)) {
+            Inspector::stats('[Auth] Checking auth cookie token');
+            [$user, $token] = AuthHelper::checkCookieToken($admins);
+        }
         if (empty($user) && Config::getParam('enable.jwt', false)) {
             Inspector::stats('[Auth] Checking JWT Auth');
             [$user, $token] = AuthHelper::checkJwtAuth($admins);
@@ -167,7 +172,11 @@ class Security
 
     private function issueAdminCookie(string $user, string $pass): void
     {
-        $encrypted = AuthHelper::encryptCookieCredentials("$user:$pass");
+        $encrypted = CompatHelper::legacyEnabled(
+            'auth.cookie.store_password',
+            false,
+            'auth.cookie.store_password=true stores the administrator credentials in the auth cookie; this setting will be removed'
+        ) ? AuthHelper::encryptCookieCredentials("$user:$pass") : AuthHelper::encryptCookieToken($user, $pass);
         if (false === $encrypted) {
             Logger::log('Admin auth cookie was not issued because auth.cookie.secret is missing or invalid', LOG_ERR, null, false, 'security');
             return;

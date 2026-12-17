@@ -105,6 +105,10 @@ trait AuthFlowTrait
 
     private static function extractCredentialsFromCookie(string $authCookie): array
     {
+        if (str_starts_with($authCookie, self::COOKIE_TOKEN_PREFIX)) {
+            // token format, checked by checkCookieToken(), it holds no credentials
+            return self::authTuple();
+        }
         $secret = AuthHelper::decryptCookieCredentials($authCookie);
         if (is_string($secret) && str_contains($secret, ':')) {
             [$user, $pass] = explode(':', $secret, 2);

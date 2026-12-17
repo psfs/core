@@ -4,7 +4,9 @@
 
 # Admin auth cookie secret
 
-PSFS encrypts the credentials in the admin auth cookie with AES-256-GCM. New
+PSFS issues the admin auth cookie as a signed token (AES-256-GCM, key derived from the administrator's password hash and
+`auth.cookie.secret`) that holds the user, the expiry and the user agent, never the password. `auth.cookie.store_password=true`
+issues the previous format instead, the credentials encrypted with AES-256-GCM. New
 cookies use the per-installation setting `auth.cookie.secret`; the cookie name
 remains unchanged for compatibility.
 

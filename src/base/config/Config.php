@@ -117,6 +117,7 @@ class Config
         'auth.throttle.window', // Seconds a failure counts (default 900)
         'auth.throttle.lockout', // Seconds a lock lasts (default 900)
         'auth.password.legacy_hash', // Compat: true stores new admin passwords as unsalted sha1 (deprecated, default false)
+        'auth.cookie.store_password', // true stores user:password (encrypted) in the admin cookie instead of a signed token (deprecated, default false)
         'auth.password.migrate_on_login', // false keeps a sha1 hash after a successful login instead of upgrading it (deprecated, default true)
         'api.token.format', // legacy (default) or signed: format of the token CurlService/SecurityHelper::generateToken sends to AuthApi
         'api.token.legacy', // false rejects unsigned AuthApi tokens once every client sends signed ones (default true, accepted with a warning)

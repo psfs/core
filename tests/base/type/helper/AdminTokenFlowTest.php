@@ -108,4 +108,56 @@ class AdminTokenFlowTest extends TestCase
         $this->assertSame(['alice', $admins['alice']['hash']], AuthHelper::checkBasicAuth('alice', 'S3cret!pass', $admins));
         $this->assertSame([null, null], AuthHelper::checkBasicAuth('alice', 'nope', $admins));
     }
+
+    private function cookie(?string $value): void
+    {
+        $cookies = new \ReflectionProperty(Request::class, 'cookies');
+        $cookies->setValue(Request::getInstance(), null === $value ? [] : [AuthHelper::generateProfileHash() => $value]);
+    }
+
+    public function testTheAuthCookieHoldsASignedTokenAndNeverThePassword(): void
+    {
+        $admins = $this->admins();
+        foreach ([['alice', 'S3cret!pass'], ['bob', 'Legacy!pass1']] as [$user, $password]) {
+            $value = AuthHelper::encryptCookieToken($user, $password);
+            $this->assertIsString($value, $user);
+            $this->assertStringStartsWith(AuthHelper::COOKIE_TOKEN_PREFIX, $value);
+            $this->assertStringNotContainsString($password, $value);
+            $this->cookie($value);
+            $this->assertSame([$user, $admins[$user]['hash']], AuthHelper::checkCookieToken($admins), $user);
+            // the credentials reader must not take it for a credentials cookie
+            $this->assertSame([null, null], AuthHelper::getAdminFromCookie(), $user);
+        }
+        $this->cookie(null);
+    }
+
+    public function testTheCookieTokenIsRefusedWhenForgedOrAfterAPasswordChange(): void
+    {
+        $admins = $this->admins();
+        $forged = AuthHelper::COOKIE_TOKEN_PREFIX . AuthHelper::encrypt(
+            json_encode(['sub' => 'alice', 'exp' => date('YmdHis', time() + 600), 'ua' => 'phpunit']),
+            $admins['alice']['hash']
+        );
+        $this->cookie($forged);
+        $this->assertSame([null, null], AuthHelper::checkCookieToken($admins));
+
+        $this->cookie(AuthHelper::encryptCookieToken('alice', 'S3cret!pass'));
+        $admins['alice']['hash'] = AdminPasswordHasher::hash('alice', 'Another!pass9');
+        $this->assertSame([null, null], AuthHelper::checkCookieToken($admins));
+        $this->cookie(null);
+    }
+
+    public function testTheCookieTokenNeedsTheInstallationSecretAndIgnoresCredentialCookies(): void
+    {
+        $admins = $this->admins();
+        $this->cookie(AuthHelper::encryptCookieCredentials('alice:S3cret!pass'));
+        $this->assertSame([null, null], AuthHelper::checkCookieToken($admins));
+        $this->cookie(null);
+
+        $property = new \ReflectionProperty(Config::class, 'config');
+        $config = $property->getValue(Config::getInstance());
+        unset($config['auth.cookie.secret']);
+        $property->setValue(Config::getInstance(), $config);
+        $this->assertFalse(AuthHelper::encryptCookieToken('alice', 'S3cret!pass'));
+    }
 }

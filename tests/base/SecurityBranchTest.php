@@ -306,6 +306,36 @@ class SecurityBranchTest extends TestCase
         }
     }
 
+    public function testAuthorizeAdminCredentialsIssuesASignedTokenCookieWithoutThePassword(): void
+    {
+        $config = Config::getInstance();
+        $property = new \ReflectionProperty(Config::class, 'config');
+        $original = $property->getValue($config);
+        $originalHeaders = ResponseHelper::$headers_sent;
+        $property->setValue($config, array_merge($original, ['auth.cookie.secret' => bin2hex(random_bytes(32))]));
+        ResponseHelper::$headers_sent = [];
+
+        try {
+            $security = Security::getInstance(true);
+            $hash = sha1('rootsecret');
+            $admins = ['root' => ['hash' => $hash, 'profile' => AuthHelper::ADMIN_ID_TOKEN]];
+            $this->invokePrivate($security, 'authorizeAdminCredentials', [$admins, 'root', $hash, 'secret']);
+
+            $header = ResponseHelper::$headers_sent['set-cookie'][0] ?? '';
+            preg_match('/^[^=]+=([^;]+)/', $header, $matches);
+            $cookie = rawurldecode($matches[1] ?? '');
+            $this->assertStringStartsWith(AuthHelper::COOKIE_TOKEN_PREFIX, $cookie);
+            $this->assertFalse(AuthHelper::decryptCookieCredentials($cookie));
+            $cookies = new \ReflectionProperty(Request::class, 'cookies');
+            $cookies->setValue(Request::getInstance(), [AuthHelper::generateProfileHash() => $cookie]);
+            $this->assertSame(['root', $hash], AuthHelper::checkCookieToken($admins));
+            $cookies->setValue(Request::getInstance(), []);
+        } finally {
+            ResponseHelper::$headers_sent = $originalHeaders;
+            $property->setValue($config, $original);
+        }
+    }
+
     public function testAuthorizeAdminCredentialsEncryptsCookieWithInstallationSecret(): void
     {
         $config = Config::getInstance();
@@ -313,7 +343,7 @@ class SecurityBranchTest extends TestCase
         $original = $property->getValue($config);
         $originalHeaders = ResponseHelper::$headers_sent;
         $secret = bin2hex(random_bytes(32));
-        $property->setValue($config, array_merge($original, ['auth.cookie.secret' => $secret]));
+        $property->setValue($config, array_merge($original, ['auth.cookie.secret' => $secret, 'auth.cookie.store_password' => true]));
         ResponseHelper::$headers_sent = [];
 
         try {
