@@ -12,6 +12,7 @@ use PSFS\base\Request;
 use PSFS\base\Router;
 use PSFS\base\Security;
 use PSFS\base\Template;
+use PSFS\base\types\helpers\AdminSetupGuard;
 use PSFS\base\types\helpers\I18nHelper;
 use PSFS\base\types\helpers\AdminPasswordPolicy;
 use PSFS\base\types\helpers\ResponseHelper;
@@ -107,6 +108,9 @@ class UserController extends Admin
         // saved. Once an admin exists, only an ADMIN profile can manage users.
         if (!empty($security->getAdmins()) && !$security->isSuperAdmin() && !Security::isTest()) {
             throw new ApiException(t('Restricted area'), 403);
+        }
+        if (empty($security->getAdmins()) && !Security::isTest()) {
+            AdminSetupGuard::assertAllowed();
         }
     }
 

@@ -160,13 +160,10 @@ class AdminPasswordPolicy
             return $errors;
         }
 
-        $hash = password_hash($username . $newPassword, PASSWORD_DEFAULT);
-        if (!is_string($hash) || $hash === '') {
-            return [t('The new password could not be saved.')];
-        }
+        $hash = AdminPasswordHasher::hash($username, $newPassword);
         $admins[$username]['hash'] = $hash;
         $admins[$username]['password_changed_at'] = time();
-        Cache::getInstance()->storeData(CONFIG_DIR . DIRECTORY_SEPARATOR . 'admins.json', $admins, Cache::JSONGZ, true);
+        AdminFileHelper::store($admins);
         return [];
     }
 

@@ -3,6 +3,7 @@
 namespace PSFS\base\types\traits\Helper;
 
 use PSFS\base\config\Config;
+use PSFS\base\types\helpers\AllowedHostsHelper;
 
 /**
  * @package PSFS\base\types\traits\Helper
@@ -61,6 +62,8 @@ trait ServerTrait
         if (empty($serverName)) {
             $serverName = $this->extractHostFromValue((string)$this->getServer('SERVER_NAME', ''));
         }
+
+        $serverName = AllowedHostsHelper::resolve($serverName, $this->extractHostFromValue((string)$this->getServer('SERVER_NAME', '')));
 
         return true === in_array(
             strtolower($serverName),

@@ -17,6 +17,8 @@ class SecurityHelper
     use TestTrait;
 
     const RAND_SEP = '?!.:,()[]+{}#|_-=';
+    const SIGNED_TOKEN_PREFIX = 'psfs2.';
+    const TOKEN_WINDOW = 300;
     const RAND_ODD = 0;
     const RAND_EVEN = 1;
 
@@ -103,8 +105,8 @@ class SecurityHelper
         $part = substr($hash, $tsLength + $partCount * $i, $partCount);
         while (false !== $part && strlen($part) > 0) {
             $mixedToken .= $part .
-                substr(self::RAND_SEP, (int)round(rand(0, $charsLength), 0, PHP_ROUND_HALF_DOWN), 1) .
-                substr(self::RAND_SEP, (int)round(rand(0, $charsLength), 0, PHP_ROUND_HALF_DOWN), 1);
+                substr(self::RAND_SEP, random_int(0, $charsLength), 1) .
+                substr(self::RAND_SEP, random_int(0, $charsLength), 1);
             $part = substr($hash, $tsLength + $partCount * $i, $partCount);
             $i++;
         }
@@ -139,11 +141,67 @@ class SecurityHelper
         string $module = Router::PSFS_BASE_NAMESPACE,
         ?bool $isOdd = null
     ): string {
+        if ('signed' === strtolower((string)LogHelper::setting('api.token.format', 'legacy'))) {
+            return self::generateSignedToken($secret, $module);
+        }
+        return self::legacyToken($secret, $module, $isOdd);
+    }
+
+    private static function legacyToken(string $secret, string $module, ?bool $isOdd = null): string
+    {
         $timestamp = self::getTs($isOdd);
-        $module = strtolower($module);
-        $hash = hash_hmac('sha256', $module, $secret);
+        $hash = hash_hmac('sha256', strtolower($module), $secret);
         $token = self::mixSecret($timestamp, $hash);
         return self::mixToken($timestamp, $hash, $token);
+    }
+
+    /**
+     * psfs2.<timestamp>.<nonce>.<hmac>: the signature covers module, timestamp and nonce, so a captured token cannot
+     * be turned into a new one and expires after TOKEN_WINDOW seconds.
+     */
+    public static function generateSignedToken(
+        string $secret,
+        string $module = Router::PSFS_BASE_NAMESPACE,
+        ?int $timestamp = null
+    ): string {
+        $timestamp ??= time();
+        $nonce = bin2hex(random_bytes(8));
+        return self::SIGNED_TOKEN_PREFIX . $timestamp . '.' . $nonce . '.'
+            . self::signToken($secret, strtolower($module), $timestamp, $nonce);
+    }
+
+    private static function signToken(string $secret, string $module, int $timestamp, string $nonce): string
+    {
+        return hash_hmac('sha256', $module . '|' . $timestamp . '|' . $nonce, $secret);
+    }
+
+    private static function checkSignedToken(string $token, string $secret, string $module): bool
+    {
+        $parts = explode('.', substr($token, strlen(self::SIGNED_TOKEN_PREFIX)));
+        if (3 !== count($parts) || !ctype_digit($parts[0]) || !ctype_xdigit($parts[1])) {
+            return false;
+        }
+        if (abs(time() - (int)$parts[0]) >= self::TOKEN_WINDOW) {
+            return false;
+        }
+        return hash_equals(self::signToken($secret, strtolower($module), (int)$parts[0], $parts[1]), $parts[2]);
+    }
+
+    /**
+     * Tokens without signature (the original format) can be forged by anyone who has seen one. They are still
+     * accepted so clients keep working while they migrate; api.token.legacy=false rejects them.
+     */
+    private static function acceptsLegacyToken(): bool
+    {
+        if (!CompatHelper::flag('api.token.legacy', true)) {
+            return false;
+        }
+        CompatHelper::warnOnce(
+            'api.token.legacy',
+            'An AuthApi client sent an unsigned token, which can be forged from any captured one; '
+            . 'set api.token.format=signed on the clients and then api.token.legacy=false'
+        );
+        return true;
     }
 
     /**
@@ -221,11 +279,17 @@ class SecurityHelper
         if (0 === strlen($token) || 0 === strlen($secret)) {
             return false;
         }
+        if (str_starts_with($token, self::SIGNED_TOKEN_PREFIX)) {
+            return self::checkSignedToken($token, $secret, $module);
+        }
+        if (!self::acceptsLegacyToken()) {
+            return false;
+        }
         $module = strtolower($module);
         $decodedToken = self::decodeToken($token);
-        $expectedToken = self::decodeToken(self::generateToken($secret, $module), true);
+        $expectedToken = self::decodeToken(self::legacyToken($secret, $module), true);
 
-        return $decodedToken === $expectedToken;
+        return null !== $decodedToken && null !== $expectedToken && hash_equals($expectedToken, $decodedToken);
     }
 
 }

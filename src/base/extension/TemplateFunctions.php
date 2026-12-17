@@ -12,6 +12,7 @@ use PSFS\base\Router;
 use PSFS\base\Security;
 use PSFS\base\Template;
 use PSFS\base\types\Form;
+use PSFS\base\types\helpers\AdminTokenKey;
 use PSFS\base\types\helpers\AssetsHelper;
 use PSFS\base\types\helpers\AuthHelper;
 use PSFS\base\types\helpers\FileHelper;
@@ -371,7 +372,7 @@ class TemplateFunctions
             'aud' => $module,
             'iat' => time(),
             'exp' => time() + (int)Config::getParam('jwt.expiration_seconds', 3600),
-        ], sha1($user . $password), Config::getParam('jwt.alg', 'HS256'));
+        ], AdminTokenKey::forSigning($user, $password), Config::getParam('jwt.alg', 'HS256'));
     }
 
 }

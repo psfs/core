@@ -93,6 +93,16 @@ class Config
         'security.hsts.max_age', // Seconds for Strict-Transport-Security on HTTPS requests, 0 (default) does not send it
         'security.csp', // Content-Security-Policy value, empty (default) does not send it
         'swoole.static.allowed_extensions', // CSV allowlist of extensions served by the Swoole static server, empty serves any non-blocked one
+        'auth.throttle.enabled', // false disables the login brute force protection (deprecated, default true)
+        'auth.throttle.max_attempts', // Failed logins per address+user before the lock (default 10; the address alone allows 5x)
+        'auth.throttle.window', // Seconds a failure counts (default 900)
+        'auth.throttle.lockout', // Seconds a lock lasts (default 900)
+        'auth.password.legacy_hash', // Compat: true stores new admin passwords as unsalted sha1 (deprecated, default false)
+        'auth.password.migrate_on_login', // false keeps a sha1 hash after a successful login instead of upgrading it (deprecated, default true)
+        'api.token.format', // legacy (default) or signed: format of the token CurlService/SecurityHelper::generateToken sends to AuthApi
+        'api.token.legacy', // false rejects unsigned AuthApi tokens once every client sends signed ones (default true, accepted with a warning)
+        'admin.setup.token', // Token required to create the first administrator in /admin/setup; unset leaves the setup open
+        'allowed.hosts', // Host names (CSV or array, *.example.com allowed) used to build URLs and cookie domains; unset accepts any host
         'log.syslog.host', // Remote syslog host; enables the syslog channel (additive to log.output). Env override: PSFS_LOG_SYSLOG_HOST
         'log.syslog.port', // Remote syslog port (default 514)
         'log.syslog.protocol', // Syslog transport (udp|tcp, default udp)

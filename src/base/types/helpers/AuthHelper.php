@@ -57,8 +57,15 @@ class AuthHelper
     {
         $admins = $admins ?? [];
         [$candidateUser, $candidatePass] = self::resolveBasicCredentials($user, $pass, $admins);
-        if (null === $candidateUser || !array_key_exists((string)$candidateUser, $admins)) {
+        if (null === $candidateUser) {
             return self::authTuple();
+        }
+        if (AuthThrottle::isLocked($candidateUser)) {
+            self::logInvalidAuthInput('basic_throttled');
+            return self::authTuple();
+        }
+        if (!array_key_exists((string)$candidateUser, $admins)) {
+            return self::rejectUnknownUser($candidateUser, $candidatePass);
         }
         return self::validateAdminHash($candidateUser, $candidatePass, $admins[$candidateUser] ?? []);
     }
@@ -73,10 +80,14 @@ class AuthHelper
             }
             return self::authTuple();
         }
+        if (AuthThrottle::isLocked(null)) {
+            self::logInvalidAuthInput('complex_throttled');
+            return self::authTuple();
+        }
         $requestUserAgent = self::extractRequestUserAgent();
         $now = new \DateTime('now', new \DateTimeZone('UTC'));
         foreach ($admins as $admin => $profile) {
-            [$decodedUser, $timestamp, $userAgent] = self::decodeToken($token, (string)($profile['hash'] ?? ''));
+            [$decodedUser, $timestamp, $userAgent] = self::decodeToken($token, AdminTokenKey::forVerification((string)$admin, (array)$profile));
             if (!self::isValidComplexTokenPayload($decodedUser, $timestamp, $userAgent, $requestUserAgent)) {
                 continue;
             }
@@ -90,6 +101,7 @@ class AuthHelper
             }
         }
         self::logInvalidAuthInput('complex_token_rejected');
+        AuthThrottle::recordFailure(null);
         return self::authTuple();
     }
 
@@ -171,7 +183,7 @@ class AuthHelper
             'exp' => $timestamp->format(self::EXPIRATION_TIMESTAMP_FORMAT),
             'ua' => $userAgent ?? 'psfs',
         ];
-        return self::encrypt(json_encode($data), sha1($user . $password));
+        return self::encrypt(json_encode($data), AdminTokenKey::forSigning($user, $password));
     }
 
     public static function decodeToken(string $token, string $password): array
@@ -212,6 +224,10 @@ class AuthHelper
             self::logInvalidAuthInput('jwt_invalid_authorization_header');
             return self::authTuple();
         }
+        if (AuthThrottle::isLocked(null)) {
+            self::logInvalidAuthInput('jwt_throttled');
+            return self::authTuple();
+        }
         $payload = self::decodeJwtPayloadWithoutVerification($token);
         if (!is_array($payload) || !array_key_exists('sub', $payload)) {
             self::logInvalidAuthInput('jwt_missing_subject');
@@ -230,7 +246,7 @@ class AuthHelper
         }
         try {
             $algorithm = (string)Config::getParam('jwt.alg', 'HS256');
-            $decoded = (array)JWT::decode($token, new Key($hash, $algorithm));
+            $decoded = (array)JWT::decode($token, new Key(AdminTokenKey::forVerification($subject, (array)$profile), $algorithm));
             if ($decoded !== $payload) {
                 self::logInvalidAuthInput('jwt_payload_mismatch');
                 return self::authTuple();
@@ -244,6 +260,7 @@ class AuthHelper
             return self::authTuple($subject, $hash);
         } catch (Throwable $exception) {
             self::logInvalidAuthInput('jwt_decode_failure');
+            AuthThrottle::recordFailure(null);
             Logger::log('[AuthInvalid] jwt_decode_failure:' . get_class($exception), LOG_WARNING, null, false, 'security');
             return self::authTuple();
         }

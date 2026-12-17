@@ -4,6 +4,7 @@ namespace PSFS\base\command\console;
 
 use Firebase\JWT\JWT;
 use PSFS\base\config\Config;
+use PSFS\base\types\helpers\AdminTokenKey;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
@@ -61,6 +62,6 @@ class GenerateJWTTokenCommand extends Command
             'aud' => $module,
             'iat' => time(),
             'exp' => time() + self::TTL,
-        ], sha1($user . $key), Config::getParam('jwt.alg', 'HS256'));
+        ], AdminTokenKey::forSigning($user, $key), Config::getParam('jwt.alg', 'HS256'));
     }
 }

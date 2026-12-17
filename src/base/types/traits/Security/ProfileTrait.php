@@ -6,6 +6,7 @@ use PSFS\base\Cache;
 use PSFS\base\Request;
 use PSFS\base\Security;
 use PSFS\base\types\helpers\AdminFileHelper;
+use PSFS\base\types\helpers\AdminPasswordHasher;
 use PSFS\base\types\helpers\AuthHelper;
 
 /**
@@ -103,7 +104,7 @@ trait ProfileTrait
             Cache::JSONGZ,
             true
         ) ?: [];
-        $admins[$user['username']]['hash'] = sha1($user['username'] . $user['password']);
+        $admins[$user['username']]['hash'] = AdminPasswordHasher::hash($user['username'], $user['password']);
         $admins[$user['username']]['profile'] = $user['profile'];
         $admins[$user['username']]['password_changed_at'] = time();
 

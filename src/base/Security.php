@@ -130,7 +130,7 @@ class Security
             return;
         }
         $auth = $admins[$user]['hash'];
-        $this->authorized = ($auth === $token);
+        $this->authorized = is_string($auth) && is_string($token) && hash_equals($auth, $token);
         if (!$this->authorized) {
             return;
         }

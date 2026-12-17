@@ -83,12 +83,10 @@ class AdminWhitelistHelper
      */
     private static function trustedProxies(): ?array
     {
-        $env = getenv('PSFS_ADMIN_WHITELIST_TRUSTED_PROXIES');
-        $configured = (false !== $env && '' !== trim($env)) ? $env : Config::getParam('admin.whitelist.trusted_proxies', '');
-        if (self::isEmptyList($configured)) {
+        $entries = SettingListHelper::read('admin.whitelist.trusted_proxies');
+        if ([] === $entries) {
             return null;
         }
-        $entries = is_array($configured) ? $configured : explode(',', (string)$configured);
         return array_values(array_filter(array_map([self::class, 'parseRange'], $entries)));
     }
 
@@ -143,6 +141,15 @@ class AdminWhitelistHelper
      * @param array<int,array{0:string,1:int}>|null $trustedProxies null keeps the legacy behaviour:
      *        forwarding headers are always trusted
      */
+    /**
+     * Client address with the same proxy trust rules as the whitelist, textual form; '' when it is unknown
+     */
+    public static function clientAddress(array $server): string
+    {
+        $packed = self::resolveClientIp($server, self::trustedProxies());
+        return false === $packed ? '' : (string)inet_ntop($packed);
+    }
+
     private static function resolveClientIp(array $server, ?array $trustedProxies = null): string|false
     {
         $remote = self::packIp(isset($server['REMOTE_ADDR']) ? trim((string)$server['REMOTE_ADDR']) : '');

@@ -4,11 +4,16 @@ namespace PSFS\base\types\traits\Helper;
 
 use Firebase\JWT\JWT;
 use PSFS\base\Request;
+use PSFS\base\types\helpers\AdminPasswordHasher;
 use PSFS\base\types\helpers\AuthHelper;
+use PSFS\base\types\helpers\AuthThrottle;
 use Throwable;
 
 trait AuthFlowTrait
 {
+    /** bcrypt hash of a random string, only used to spend the verification time for unknown users */
+    private const DUMMY_PASSWORD_HASH = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
+
     /**
      * @param string|null $authorization
      * @param string $scheme
@@ -61,15 +66,41 @@ trait AuthFlowTrait
         $legacyHash = sha1($user . $pass);
         if (self::isPasswordHash($storedHash)) {
             return password_verify($user . $pass, $storedHash)
-                ? self::authTuple($user, $storedHash)
-                : self::authTuple();
+                ? self::acceptedCredentials($user, $storedHash)
+                : self::rejectedCredentials($user, 'basic_hash_mismatch');
         }
         if (hash_equals($storedHash, $legacyHash)) {
             self::logLegacyFallbackUsage('basic_auth_legacy_sha1_hash');
-            return self::authTuple($user, $legacyHash);
+            AdminPasswordHasher::upgradeStoredHash($user, $pass, $legacyHash);
+            return self::acceptedCredentials($user, $legacyHash);
         }
-        self::logInvalidAuthInput('basic_hash_mismatch');
+        return self::rejectedCredentials($user, 'basic_hash_mismatch');
+    }
+
+    private static function acceptedCredentials(string $user, string $hash): array
+    {
+        AuthThrottle::recordSuccess($user);
+        return self::authTuple($user, $hash);
+    }
+
+    private static function rejectedCredentials(?string $user, string $reason): array
+    {
+        self::logInvalidAuthInput($reason);
+        AuthThrottle::recordFailure($user);
         return self::authTuple();
+    }
+
+    /**
+     * An unknown user costs the same hashing work as a known one, so the response time does not reveal which
+     * usernames exist. Only attempts that carry a password count as failures.
+     */
+    private static function rejectUnknownUser(?string $user, ?string $pass): array
+    {
+        if (null === $pass || '' === $pass) {
+            return self::authTuple();
+        }
+        password_verify($user . $pass, self::DUMMY_PASSWORD_HASH);
+        return self::rejectedCredentials($user, 'basic_unknown_user');
     }
 
     private static function extractCredentialsFromCookie(string $authCookie): array

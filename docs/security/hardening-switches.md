@@ -36,6 +36,10 @@ docker compose logs php | grep '\[Compat\]'
 | `cors.enabled=*` | Reflects the `Origin` but no longer sends `Access-Control-Allow-Credentials`. Explicit origin lists and regular expressions are unchanged | `cors.wildcard.credentials=true` | Yes |
 | Browser hardening headers | Every response sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-Frame-Options: SAMEORIGIN`. A header the application already set is never overwritten | `security.headers=false` (all), `security.headers.frame_options=off` (only the frame header) | Yes |
 | `admin.whitelist` and reverse proxies | Not changed yet: while `admin.whitelist.trusted_proxies` is unset the forwarding headers are trusted from any client, as before | Set `admin.whitelist.trusted_proxies` (see below) | Yes, while it is unset |
+| Admin login attempts | After `auth.throttle.max_attempts` (10) failures of an address+user in `auth.throttle.window` (900 s) every credential check from that address fails for `auth.throttle.lockout` (900 s), even with the right password; the address alone allows five times as many. An unknown user costs the same hashing time as a known one | `auth.throttle.enabled=false` | Yes |
+| Administrator passwords | New and changed passwords are stored with `password_hash`; a successful login with a legacy sha1 upgrades the stored hash. Tokens (PSFS token and JWT) of a user with a modern hash are signed with a key derived from the hash and `auth.cookie.secret`, so `config/admins.json` alone no longer allows forging them | `auth.password.legacy_hash=true` (keep writing sha1), `auth.password.migrate_on_login=false` (do not upgrade on login) | Yes |
+| `AuthApi` tokens | Signed tokens (`psfs2.<time>.<nonce>.<hmac>`) are accepted. Unsigned tokens are still accepted, with a warning, until you opt out | `api.token.legacy=false` rejects unsigned tokens (see below) | Yes, while unsigned ones are used |
+| First administrator (`/admin/setup`) | Not changed yet: open to whoever reaches it first until `admin.setup.token` is set | Set `admin.setup.token` (see below) | Yes, while it is unset |
 
 Notes:
 
@@ -53,6 +57,21 @@ Notes:
   headers are then read only for requests that come from them, and any other request is judged by its connection
   address. It is not enabled by default because it would lock out deployments whose proxy address is not known to
   the application; the `[Compat]` warning reminds you until it is set.
+- **Migrating `AuthApi` clients to signed tokens.** The unsigned token interleaves a constant HMAC with a timestamp
+  that is not signed, so anyone who has seen one token (logs, proxies) can build new ones. Upgrade every server first
+  (they accept both formats), then set `api.token.format=signed` on the clients that use `CurlService` or
+  `SecurityHelper::generateToken`, or call `SecurityHelper::generateSignedToken($secret, $module)`, and finally set
+  `api.token.legacy=false` on the servers. A signed token is valid for 300 seconds either side of its timestamp.
+- **First administrator.** Set `admin.setup.token` (or `PSFS_ADMIN_SETUP_TOKEN`) before exposing a new installation.
+  Open `/admin/setup?setup_token=<value>` in the browser (the form posts back to the same URL) or send the
+  `X-PSFS-SETUP-TOKEN` header. Wrong guesses count for the login throttle.
+- **Tokens of existing users.** A user whose password is stored as sha1 keeps the same token key, so tokens issued
+  before the upgrade stay valid. When the stored hash is upgraded at the next login, tokens issued before that moment
+  stop validating; issue new ones afterwards (they last one day by default).
+- **`allowed.hosts`.** PSFS builds absolute URLs, redirects and the default cookie domain from `Host` and
+  `X-Forwarded-Host`/`Forwarded`, which a client can set. List the names the application answers for
+  (`app.example.com,*.tenant.example.com`); a host outside the list is replaced by the first exact name. A wildcard
+  does not match its apex. Unset, every host is accepted, as before.
 - `security.headers.frame_options` accepts `SAMEORIGIN` (default), `DENY` and `off`. Two more headers are opt-in
   because a wrong value breaks sites: `security.hsts.max_age` (seconds, HTTPS requests only) sends
   `Strict-Transport-Security`, and `security.csp` sends its value as `Content-Security-Policy`.
