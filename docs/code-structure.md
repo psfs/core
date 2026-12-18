@@ -14,8 +14,11 @@ with every feature or compatibility switch.
   to F; a method drops to C from 12.
 - Reduce complexity by extracting named methods and traits. Closures are not used to hide complexity.
 - Every trait is covered by its own test: a small anonymous class that uses the trait and exposes the private methods
-  (`tests/base/type/trait/`, `tests/runtime/swoole/StaticAssetTraitsTest.php`).
-- A trait documents what the class using it must provide (properties and methods) in its docblock.
+  (`tests/base/type/trait/`, `tests/runtime/swoole/StaticAssetTraitsTest.php`,
+  `tests/services/migration/PhinxRenderTraitsTest.php`, `tests/base/extension/TranslationTraitsTest.php`).
+- A trait declares what the class using it must provide: `abstract` methods for the collaborators and the shared properties
+  redeclared identically. A constant owned by the class is read with `static::`; a constant of the trait itself is a
+  `private static` method, because Scrutinizer does not resolve constants inside traits.
 - Splitting a class never changes its public API, its configuration keys or its behaviour: the compatibility switches of
   [Hardening and compatibility switches](./security/hardening-switches.md) keep working.
 
@@ -39,9 +42,13 @@ with every feature or compatibility switch.
 | `AdminFrontendUsersController` | `AdminUserApiTrait` | Validation and persistence steps of the admin users API |
 | `AdminPasswordPolicy` | `AdminPasswordRulesTrait`, `AdminPasswordChangeTrait` | Password quality and expiration, password change |
 | `SystemTrait` | `LastPhpErrorTrait` | Last PHP, json, preg and DateTime error reported at shutdown |
+| `PropelDiffToPhinxMigrationGenerator` | `PhinxExportTrait`, `PhinxTableRenderTrait`, `PhinxColumnDiffTrait`, `PhinxIndexDiffTrait`, `PhinxDatabaseDiffTrait` | Value export, table and column operations, column and primary key changes, index and foreign key changes, table level changes |
+| `FormSecurityTrait` | `FormCsrfStorageTrait`, `FormCsrfSubmissionTrait` | Session storage and format of the CSRF tokens, checking the submitted token pair |
+| `CustomTranslateExtension` | `TranslationCatalogTrait`, `TranslationLoadTrait` | Reading the catalogs (`i18n.catalog.in_session`), loading the translations of the locale |
 
 The traits live next to the others of their area under `src/base/types/traits/` (`Queue`, `Router`, `Cache`, `Helper`,
-`Security`, `Api`, `Admin`) and `src/runtime/swoole/traits/`.
+`Security`, `Api`, `Admin`, `Form`), `src/base/extension/traits/`, `src/services/migration/traits/` and
+`src/runtime/swoole/traits/`.
 
 ## Checking a change
 
