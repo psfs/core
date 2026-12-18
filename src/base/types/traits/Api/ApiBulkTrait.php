@@ -2,6 +2,8 @@
 
 namespace PSFS\base\types\traits\Api;
 
+use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
+use Propel\Runtime\Map\TableMap;
 use Propel\Runtime\Propel;
 use PSFS\base\config\Config;
 use PSFS\base\Logger;
@@ -14,7 +16,24 @@ use PSFS\base\types\helpers\CompatHelper;
  */
 trait ApiBulkTrait
 {
-    private const BULK_COMMIT_EVERY = 100;
+    /** @var mixed Contract: the hydrated models, declared by ApiListTrait. */
+    protected $list;
+
+    /** Contract: declared by MutationRequestHydrationTrait. */
+    protected int $bulkSavedCount = 0;
+
+    abstract protected function newModelReflection(): \ReflectionClass;
+
+    abstract protected function getTableMap(): ?TableMap;
+
+    abstract protected function resolveTableMapDatabaseName(TableMap $tableMap): string;
+
+    abstract protected function hydrateModelFromRequest(ActiveRecordInterface $model, array $data = []);
+
+    private static function defaultBulkCommitEvery(): int
+    {
+        return 100;
+    }
 
     /** @var array<int,int|string> request key of every model of the bulk list */
     protected array $bulkSourceKeys = [];
@@ -55,7 +74,7 @@ trait ApiBulkTrait
         $tablemap = $this->getTableMap();
         $this->bulkSavedCount = 0;
         $databaseName = $this->resolveTableMapDatabaseName($tablemap);
-        $size = max(1, CompatHelper::int('api.bulk.commit_every', self::BULK_COMMIT_EVERY));
+        $size = max(1, CompatHelper::int('api.bulk.commit_every', self::defaultBulkCommitEvery()));
         foreach (array_chunk(array_keys($this->list), $size) as $block) {
             $this->bulkSavedCount += $this->saveBulkBlock($databaseName, $block);
         }

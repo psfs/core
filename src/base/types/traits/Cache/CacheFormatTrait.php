@@ -20,14 +20,14 @@ trait CacheFormatTrait
     {
         Inspector::stats('[Cache] Extracting data from cache', Inspector::SCOPE_DEBUG);
         switch ($transform) {
-            case self::JSON:
+            case static::JSON:
                 $data = json_decode($data ?: '', true);
                 break;
-            case self::JSONGZ:
-                $data = self::extractDataWithFormat($data, self::GZIP);
-                $data = self::extractDataWithFormat($data, self::JSON);
+            case static::JSONGZ:
+                $data = self::extractDataWithFormat($data, static::GZIP);
+                $data = self::extractDataWithFormat($data, static::JSON);
                 break;
-            case self::GZIP:
+            case static::GZIP:
                 if (null !== $data && function_exists('gzuncompress')) {
                     $data = @gzuncompress($data ?: '');
                 }
@@ -45,14 +45,14 @@ trait CacheFormatTrait
     {
         Logger::log('Transform data in cache', LOG_DEBUG, null, false, 'cache');
         switch ($transform) {
-            case self::JSON:
+            case static::JSON:
                 $data = json_encode($data, JSON_PRETTY_PRINT);
                 break;
-            case self::JSONGZ:
-                $data = self::transformData($data, self::JSON);
-                $data = self::transformData($data, self::GZIP);
+            case static::JSONGZ:
+                $data = self::transformData($data, static::JSON);
+                $data = self::transformData($data, static::GZIP);
                 break;
-            case self::GZIP:
+            case static::GZIP:
                 if (function_exists('gzcompress')) {
                     $data = gzcompress($data ?: '');
                 }

@@ -71,7 +71,7 @@ trait RouteMatchingTrait
      * @param array{exact:?array,fallback:?array} $best [score, [pattern, action]] by kind
      * @return array{exact:?array,fallback:?array}
      */
-    private function keepBestMatch(array $best, array $entry, string $httpRequest, int $score): array
+    private function keepBestMatch(array $best, array $entry, string $httpRequest, int|float $score): array
     {
         foreach (['exact' => $httpRequest, 'fallback' => 'ALL'] as $kind => $method) {
             if ($entry['method'] === $method && (null === $best[$kind] || $score > $best[$kind][0])) {

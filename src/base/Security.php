@@ -35,11 +35,6 @@ class Security
     /**
      * @var bool
      */
-    private $authorized = false;
-
-    /**
-     * @var bool
-     */
     private $checked = false;
 
 

@@ -51,7 +51,7 @@ trait AuthJwtTrait
      */
     private static function jwtPayloadFailure(?array $payload, array $admins): ?string
     {
-        if (!is_array($payload) || !array_key_exists('sub', $payload)) {
+        if (null === $payload || !array_key_exists('sub', $payload)) {
             return 'jwt_missing_subject';
         }
         $subject = (string)$payload['sub'];

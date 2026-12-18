@@ -39,15 +39,15 @@ trait ApiTokenTrait
     {
         $mixedToken = '';
         $hashRest = strlen($hash) - strlen($timestamp);
-        $charsLength = strlen(self::RAND_SEP) - 1;
+        $charsLength = strlen(static::RAND_SEP) - 1;
         $tsLength = strlen($timestamp);
         $i = 0;
         $partCount = (int)ceil($hashRest / 4);
         $part = substr($hash, $tsLength + $partCount * $i, $partCount);
         while (false !== $part && strlen($part) > 0) {
             $mixedToken .= $part .
-                substr(self::RAND_SEP, random_int(0, $charsLength), 1) .
-                substr(self::RAND_SEP, random_int(0, $charsLength), 1);
+                substr(static::RAND_SEP, random_int(0, $charsLength), 1) .
+                substr(static::RAND_SEP, random_int(0, $charsLength), 1);
             $part = substr($hash, $tsLength + $partCount * $i, $partCount);
             $i++;
         }
@@ -107,7 +107,7 @@ trait ApiTokenTrait
     ): string {
         $timestamp ??= time();
         $nonce = bin2hex(random_bytes(8));
-        return self::SIGNED_TOKEN_PREFIX . $timestamp . '.' . $nonce . '.'
+        return static::SIGNED_TOKEN_PREFIX . $timestamp . '.' . $nonce . '.'
             . self::signToken($secret, strtolower($module), $timestamp, $nonce);
     }
 
@@ -118,11 +118,11 @@ trait ApiTokenTrait
 
     private static function checkSignedToken(string $token, string $secret, string $module): bool
     {
-        $parts = explode('.', substr($token, strlen(self::SIGNED_TOKEN_PREFIX)));
+        $parts = explode('.', substr($token, strlen(static::SIGNED_TOKEN_PREFIX)));
         if (3 !== count($parts) || !ctype_digit($parts[0]) || !ctype_xdigit($parts[1])) {
             return false;
         }
-        if (abs(time() - (int)$parts[0]) >= self::TOKEN_WINDOW) {
+        if (abs(time() - (int)$parts[0]) >= static::TOKEN_WINDOW) {
             return false;
         }
         return hash_equals(self::signToken($secret, strtolower($module), (int)$parts[0], $parts[1]), $parts[2]);
@@ -202,8 +202,8 @@ trait ApiTokenTrait
      */
     private static function extractTokenParts(string $token): array
     {
-        for ($i = 0, $ct = strlen(self::RAND_SEP); $i < $ct; $i++) {
-            $token = str_replace(substr(self::RAND_SEP, $i, 1), "|", $token);
+        for ($i = 0, $ct = strlen(static::RAND_SEP); $i < $ct; $i++) {
+            $token = str_replace(substr(static::RAND_SEP, $i, 1), "|", $token);
         }
         return array_unique(explode('||', $token));
     }
@@ -220,7 +220,7 @@ trait ApiTokenTrait
         if (0 === strlen($token) || 0 === strlen($secret)) {
             return false;
         }
-        if (str_starts_with($token, self::SIGNED_TOKEN_PREFIX)) {
+        if (str_starts_with($token, static::SIGNED_TOKEN_PREFIX)) {
             return self::checkSignedToken($token, $secret, $module);
         }
         if (!self::acceptsLegacyToken()) {

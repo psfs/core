@@ -33,7 +33,7 @@ trait CacheResponseTrait
         $needCache = false;
         Logger::log('Checking cache requirements', LOG_DEBUG, null, false, 'cache');
         if (!self::checkAdminSite() && !Config::getParam('debug') && Config::getParam('cache.data.enable', false)) {
-            $action = Security::getInstance()->getSessionKey(self::CACHE_SESSION_VAR);
+            $action = Security::getInstance()->getSessionKey(static::CACHE_SESSION_VAR);
             Logger::log('Gathering cache params from Session', LOG_DEBUG, $action, false, 'cache');
             if (null !== $action && array_key_exists('cache', $action) && $action['cache'] > 0) {
                 $needCache = $action['cache'];
@@ -49,7 +49,7 @@ trait CacheResponseTrait
     {
         $hashPath = null;
         $filename = null;
-        $action = Security::getInstance()->getSessionKey(self::CACHE_SESSION_VAR);
+        $action = Security::getInstance()->getSessionKey(static::CACHE_SESSION_VAR);
         Inspector::stats('[Cache] Gathering cache hash for request', Inspector::SCOPE_DEBUG);
         if (null !== $action && $action['cache'] > 0) {
             $query = $action['params'];
@@ -69,7 +69,7 @@ trait CacheResponseTrait
     {
         if (Config::getParam('cache.data.enable', false)) {
             Inspector::stats('[Cache] Flushing cache', Inspector::SCOPE_DEBUG);
-            $action = Security::getInstance()->getSessionKey(self::CACHE_SESSION_VAR);
+            $action = Security::getInstance()->getSessionKey(static::CACHE_SESSION_VAR);
             if (is_array($action)) {
                 $this->purgeControllerCache($action);
             }

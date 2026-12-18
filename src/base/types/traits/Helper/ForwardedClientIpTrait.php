@@ -9,18 +9,21 @@ use PSFS\base\types\helpers\CompatHelper;
  */
 trait ForwardedClientIpTrait
 {
-    private const FORWARDING_HEADERS = [
-        'HTTP_X_FORWARDED_FOR',
-        'HTTP_FORWARDED',
-        'HTTP_CF_CONNECTING_IP',
-        'HTTP_TRUE_CLIENT_IP',
-        'HTTP_X_REAL_IP',
-        'HTTP_CLIENT_IP',
-        'HTTP_X_CLIENT_IP',
-        'HTTP_X_CLUSTER_CLIENT_IP',
-        'HTTP_FORWARDED_FOR',
-        'HTTP_X_FORWARDED',
-    ];
+    private static function forwardingHeaders(): array
+    {
+        return [
+            'HTTP_X_FORWARDED_FOR',
+            'HTTP_FORWARDED',
+            'HTTP_CF_CONNECTING_IP',
+            'HTTP_TRUE_CLIENT_IP',
+            'HTTP_X_REAL_IP',
+            'HTTP_CLIENT_IP',
+            'HTTP_X_CLIENT_IP',
+            'HTTP_X_CLUSTER_CLIENT_IP',
+            'HTTP_FORWARDED_FOR',
+            'HTTP_X_FORWARDED',
+        ];
+    }
 
     /**
      * Client address with the same proxy trust rules as the whitelist, textual form; '' when it is unknown
@@ -62,7 +65,7 @@ trait ForwardedClientIpTrait
      */
     private static function lastForwardedAddress(array $server): ?string
     {
-        foreach (self::FORWARDING_HEADERS as $header) {
+        foreach (self::forwardingHeaders() as $header) {
             $chain = self::readForwardedChain($server[$header] ?? '', $header);
             if ($chain !== []) {
                 return $chain[count($chain) - 1];

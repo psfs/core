@@ -10,6 +10,8 @@ use PSFS\base\types\helpers\FileHelper;
  */
 trait FileQueueRewriteTrait
 {
+    abstract protected function compactPendingOffset(string $queueFile): void;
+
     private function popFirstLineRewriting(string $queueFile): ?array
     {
         $this->compactPendingOffset($queueFile);

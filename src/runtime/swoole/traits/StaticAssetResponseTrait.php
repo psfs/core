@@ -10,24 +10,27 @@ use PSFS\base\types\helpers\CompatHelper;
  */
 trait StaticAssetResponseTrait
 {
-    private const STATIC_MIME_MAP = [
-        'css' => 'text/css; charset=utf-8',
-        'js' => 'application/javascript; charset=utf-8',
-        'json' => 'application/json; charset=utf-8',
-        'svg' => 'image/svg+xml',
-        'png' => 'image/png',
-        'jpg' => 'image/jpeg',
-        'jpeg' => 'image/jpeg',
-        'gif' => 'image/gif',
-        'webp' => 'image/webp',
-        'ico' => 'image/x-icon',
-        'woff' => 'font/woff',
-        'woff2' => 'font/woff2',
-        'ttf' => 'font/ttf',
-        'map' => 'application/json; charset=utf-8',
-        'txt' => 'text/plain; charset=utf-8',
-        'html' => 'text/html; charset=utf-8',
-    ];
+    private static function staticMimeMap(): array
+    {
+        return [
+            'css' => 'text/css; charset=utf-8',
+            'js' => 'application/javascript; charset=utf-8',
+            'json' => 'application/json; charset=utf-8',
+            'svg' => 'image/svg+xml',
+            'png' => 'image/png',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            'ico' => 'image/x-icon',
+            'woff' => 'font/woff',
+            'woff2' => 'font/woff2',
+            'ttf' => 'font/ttf',
+            'map' => 'application/json; charset=utf-8',
+            'txt' => 'text/plain; charset=utf-8',
+            'html' => 'text/html; charset=utf-8',
+        ];
+    }
 
     /**
      * Answers a GET/HEAD request with the file (HEAD only sends the headers).
@@ -90,8 +93,8 @@ trait StaticAssetResponseTrait
     private function resolveStaticMimeType(string $path): string
     {
         $extension = strtolower((string)pathinfo($path, PATHINFO_EXTENSION));
-        if ($extension !== '' && array_key_exists($extension, self::STATIC_MIME_MAP)) {
-            return self::STATIC_MIME_MAP[$extension];
+        if ($extension !== '' && array_key_exists($extension, self::staticMimeMap())) {
+            return self::staticMimeMap()[$extension];
         }
         if (function_exists('mime_content_type')) {
             $detected = @mime_content_type($path);
@@ -99,6 +102,6 @@ trait StaticAssetResponseTrait
                 return $detected;
             }
         }
-        return self::STATIC_MIME_MAP[$extension] ?? 'application/octet-stream';
+        return self::staticMimeMap()[$extension] ?? 'application/octet-stream';
     }
 }

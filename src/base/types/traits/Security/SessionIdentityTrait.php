@@ -10,6 +10,10 @@ use PSFS\base\Logger;
  */
 trait SessionIdentityTrait
 {
+    abstract public function hasSessionKey(string $key);
+
+    abstract public function getSessionKey(string $key);
+
     private function readIdentityFromSession(string $key): ?array
     {
         if (!$this->hasSessionKey($key)) {

@@ -16,6 +16,20 @@ use PSFS\base\types\helpers\ResponseHelper;
  */
 trait AdminAuthenticationTrait
 {
+    /** Contract: declared by SecureTrait/Security. */
+    private $authorized = false;
+
+    /** Contract: declared by ProfileTrait. */
+    protected $admin = null;
+
+    abstract public function ensureSessionStarted(): static;
+
+    abstract public function setSessionKey($key, $data = null);
+
+    abstract protected function rememberInSession(string $key, mixed $data): void;
+
+    abstract public function updateAdmin($alias, $profile);
+
     private function resolveAdminCredentials(array $admins, $user, $pass): array
     {
         $token = null;

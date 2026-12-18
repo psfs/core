@@ -12,6 +12,24 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 trait ParallelWorkersTrait
 {
+    abstract public function buildWorkerCommand(string $queueName, int $maxJobs, int $idleSleepUs, bool $stopWhenEmpty): string;
+
+    abstract protected function createProcessDescriptor(): array;
+
+    abstract protected function openProcess(string $command, array $descriptor, array &$pipes, string $cwd);
+
+    abstract protected function setStreamBlocking($stream, bool $blocking): void;
+
+    abstract protected function readStream($stream);
+
+    abstract protected function getProcessStatus($process): array;
+
+    abstract protected function closeProcess($process): int;
+
+    abstract protected function sleep(int $microseconds): void;
+
+    abstract protected function closeStream($stream): void;
+
     /**
      * @return array<int,array{index:int,process:mixed,stdout:resource,stderr:resource}>
      */

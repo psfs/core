@@ -17,6 +17,8 @@ use ReflectionMethod;
  */
 trait RouteDiscoveryTrait
 {
+    abstract protected function extractDomain(ReflectionClass $class);
+
     /**
      * @param string $namespace
      * @param array $routing

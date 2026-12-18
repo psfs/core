@@ -15,6 +15,8 @@ use PSFS\base\types\helpers\AuthThrottle;
  */
 trait AuthSignedTokenTrait
 {
+    abstract public static function encrypt(string $data, string $key): string;
+
     public static function checkComplexAuth(array $admins)
     {
         $authorization = Request::getInstance()->getHeader('Authorization');
@@ -45,14 +47,14 @@ trait AuthSignedTokenTrait
     public static function checkCookieToken(array $admins): array
     {
         $cookie = Request::getInstance()->getCookie(self::generateProfileHash());
-        if (!is_string($cookie) || !str_starts_with($cookie, self::COOKIE_TOKEN_PREFIX)) {
+        if (!is_string($cookie) || !str_starts_with($cookie, static::COOKIE_TOKEN_PREFIX)) {
             return self::authTuple();
         }
         if (AuthThrottle::isLocked(null)) {
             self::logInvalidAuthInput('cookie_token_throttled');
             return self::authTuple();
         }
-        $match = self::matchSignedToken(substr($cookie, strlen(self::COOKIE_TOKEN_PREFIX)), $admins);
+        $match = self::matchSignedToken(substr($cookie, strlen(static::COOKIE_TOKEN_PREFIX)), $admins);
         if (null !== $match) {
             return $match;
         }
@@ -70,7 +72,7 @@ trait AuthSignedTokenTrait
             return false;
         }
         try {
-            return self::COOKIE_TOKEN_PREFIX . self::generateToken($user, $password);
+            return static::COOKIE_TOKEN_PREFIX . self::generateToken($user, $password);
         } catch (SecurityException) {
             return false;
         }
@@ -85,7 +87,7 @@ trait AuthSignedTokenTrait
             if (!self::isValidComplexTokenPayload($decodedUser, $timestamp, $userAgent, $requestUserAgent)) {
                 continue;
             }
-            $expiration = \DateTime::createFromFormat(self::EXPIRATION_TIMESTAMP_FORMAT, (string)$timestamp);
+            $expiration = \DateTime::createFromFormat(static::EXPIRATION_TIMESTAMP_FORMAT, (string)$timestamp);
             if (false === $expiration) {
                 self::logInvalidAuthInput('complex_invalid_expiration_timestamp');
                 continue;
@@ -107,7 +109,7 @@ trait AuthSignedTokenTrait
         }
         $data = [
             'sub' => $user,
-            'exp' => $timestamp->format(self::EXPIRATION_TIMESTAMP_FORMAT),
+            'exp' => $timestamp->format(static::EXPIRATION_TIMESTAMP_FORMAT),
             'ua' => $userAgent ?? 'psfs',
         ];
         return self::encrypt(json_encode($data), AdminTokenKey::forSigning($user, $password));

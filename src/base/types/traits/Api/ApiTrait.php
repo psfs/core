@@ -92,7 +92,7 @@ trait ApiTrait
         return explode("\\", (string)($this->getModelNamespace() ?? ''));
     }
 
-    private function newModelReflection(): \ReflectionClass
+    protected function newModelReflection(): \ReflectionClass
     {
         return new \ReflectionClass((string)$this->getModelNamespace());
     }

@@ -14,7 +14,10 @@ use PSFS\base\types\helpers\FileHelper;
 trait FileQueueOffsetTrait
 {
     /** Consumed bytes from which the queue file is compacted (once at least half of it is consumed) */
-    private const COMPACT_MIN_BYTES = 1048576;
+    private static function compactMinBytes(): int
+    {
+        return 1048576;
+    }
 
     private function popFirstLine(string $queueFile): ?array
     {
@@ -71,7 +74,7 @@ trait FileQueueOffsetTrait
             $this->dropQueue($queueFile);
             return;
         }
-        if ($next >= self::COMPACT_MIN_BYTES && $next * 2 >= $size && $this->compact($queueFile, $next)) {
+        if ($next >= self::compactMinBytes() && $next * 2 >= $size && $this->compact($queueFile, $next)) {
             return;
         }
         FileHelper::writeFileAtomic($this->offsetFile($queueFile), (string)$next);
@@ -111,7 +114,7 @@ trait FileQueueOffsetTrait
     /**
      * The rewriting mode knows nothing about offsets: a consumed head left by the offset mode is dropped first.
      */
-    private function compactPendingOffset(string $queueFile): void
+    protected function compactPendingOffset(string $queueFile): void
     {
         $offset = $this->readOffset($queueFile);
         if ($offset > 0 && is_file($queueFile)) {

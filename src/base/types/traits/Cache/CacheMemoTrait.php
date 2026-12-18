@@ -11,16 +11,24 @@ use PSFS\base\types\helpers\FileHelper;
  */
 trait CacheMemoTrait
 {
-    private const MEMO_MAX_FILES = 32;
-    /** Files modified less than this many seconds ago are never memoized, mtime has one second resolution */
-    private const MEMO_MIN_AGE = 2;
 
     /** @var array<string,array{0:string,1:mixed}> */
     private static array $memo = [];
 
+    private static function memoMaxFiles(): int
+    {
+        return 32;
+    }
+
+    /** Files modified less than this many seconds ago are never memoized, mtime has one second resolution */
+    private static function memoMinAge(): int
+    {
+        return 2;
+    }
+
     private function isMemoizable(int $transform): bool
     {
-        return in_array($transform, [self::JSON, self::JSONGZ], true)
+        return in_array($transform, [static::JSON, static::JSONGZ], true)
             && !CompatHelper::legacyEnabled(
                 'cache.read.memoize',
                 true,
@@ -52,11 +60,11 @@ trait CacheMemoTrait
 
     private function rememberMemoized(string $absolutePath, string $stamp, mixed $data, int $mtime): void
     {
-        if (time() - $mtime < self::MEMO_MIN_AGE) {
+        if (time() - $mtime < self::memoMinAge()) {
             $this->forgetMemoized($absolutePath);
             return;
         }
-        if (count(self::$memo) >= self::MEMO_MAX_FILES) {
+        if (count(self::$memo) >= self::memoMaxFiles()) {
             array_shift(self::$memo);
         }
         self::$memo[$absolutePath] = [$stamp, $data];

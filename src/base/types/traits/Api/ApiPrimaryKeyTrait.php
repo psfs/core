@@ -14,6 +14,8 @@ use PSFS\base\types\Api;
  */
 trait ApiPrimaryKeyTrait
 {
+    abstract protected function getPkDbName();
+
     /**
      * @param ModelCriteria $query
      * @param string $primaryKey

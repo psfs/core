@@ -15,6 +15,14 @@ use PSFS\base\types\helpers\CompatHelper;
  */
 trait AdminUserApiTrait
 {
+    abstract public function json($response, $status = 200);
+
+    abstract protected function adminForm(): AdminForm;
+
+    abstract protected function requestPayload(): array;
+
+    abstract protected function saveUser(array $data): bool;
+
     /**
      * @return array<string,mixed>|null the submitted user values, null when the payload has no values object
      */

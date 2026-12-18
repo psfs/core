@@ -187,6 +187,11 @@ class RouterTraitsTest extends TestCase
                 return false;
             }
 
+            protected function extractDomain(\ReflectionClass $class)
+            {
+                return null;
+            }
+
             public function discover(): array
             {
                 $routing = ['kept' => true];

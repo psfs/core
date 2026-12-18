@@ -10,7 +10,10 @@ use PSFS\base\types\helpers\LogHelper;
  */
 trait StaticAssetPathTrait
 {
-    private const BLOCKED_EXTENSIONS = ['php', 'phtml', 'phar', 'inc', 'twig', 'env', 'ini', 'sql', 'log', 'bak', 'lock'];
+    private static function blockedExtensions(): array
+    {
+        return ['php', 'phtml', 'phar', 'inc', 'twig', 'env', 'ini', 'sql', 'log', 'bak', 'lock'];
+    }
 
     private function resolveRelativePathFromRequest(): ?string
     {
@@ -57,7 +60,7 @@ trait StaticAssetPathTrait
             return false;
         }
         $extension = strtolower(pathinfo($relativePath, PATHINFO_EXTENSION));
-        if (in_array($extension, self::BLOCKED_EXTENSIONS, true)) {
+        if (in_array($extension, self::blockedExtensions(), true)) {
             return false;
         }
         $allowed = $this->allowedExtensions();

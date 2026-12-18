@@ -9,6 +9,10 @@ use PSFS\base\types\helpers\AuthHelper;
  */
 trait AdminRolesTrait
 {
+    abstract public function getAdmin();
+
+    abstract public function getAdmins(): array;
+
     /**
      * @return mixed profile token of the logged admin in the admins file, null when nobody is logged in
      */
