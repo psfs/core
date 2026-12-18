@@ -260,4 +260,54 @@ class LoggerTest extends TestCase
             exec('rm -rf ' . escapeshellarg($dir));
         }
     }
+
+    private function withLogDir(string $dir, array $extra, callable $test): void
+    {
+        $config = Config::getInstance();
+        $property = new \ReflectionProperty(Config::class, 'config');
+        $original = $property->getValue($config);
+        $property->setValue($config, array_merge($original, ['default.log.path' => $dir, 'log.level' => 'DEBUG'], $extra));
+        Logger::dropInstance();
+        try {
+            $test(Logger::getInstance());
+        } finally {
+            Logger::dropInstance();
+            $property->setValue($config, $original);
+            exec('rm -rf ' . escapeshellarg($dir));
+        }
+    }
+
+    private function pretendTheStreamIsFromYesterday(Logger $logger): void
+    {
+        (new \ReflectionProperty(Logger::class, 'streamDay'))->setValue($logger, date('Ymd', strtotime('-1 day')));
+    }
+
+    private function logFiles(string $dir): array
+    {
+        return glob($dir . '/*/*/*/*.log') ?: [];
+    }
+
+    public function testALongRunningProcessReopensTheLogFileWhenTheDayChanges(): void
+    {
+        $dir = sys_get_temp_dir() . '/psfs-log-rotate-' . uniqid('', true);
+        $this->withLogDir($dir, [], function (Logger $logger) use ($dir) {
+            $this->pretendTheStreamIsFromYesterday($logger);
+            $logger->addLog('after midnight', \Monolog\Level::Error, [], true);
+            $this->assertSame(date('Ymd'), (new \ReflectionProperty(Logger::class, 'streamDay'))->getValue($logger));
+            $files = $this->logFiles($dir);
+            $this->assertCount(1, $files);
+            $this->assertStringContainsString('after midnight', (string)file_get_contents($files[0]));
+        });
+    }
+
+    public function testDailyRotationCanBeDisabled(): void
+    {
+        $dir = sys_get_temp_dir() . '/psfs-log-rotate-' . uniqid('', true);
+        $this->withLogDir($dir, ['log.rotate.daily' => false], function (Logger $logger) {
+            $this->pretendTheStreamIsFromYesterday($logger);
+            $yesterday = date('Ymd', strtotime('-1 day'));
+            $logger->addLog('still the old file', \Monolog\Level::Error, [], true);
+            $this->assertSame($yesterday, (new \ReflectionProperty(Logger::class, 'streamDay'))->getValue($logger));
+        });
+    }
 }

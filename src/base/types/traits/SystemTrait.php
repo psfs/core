@@ -3,6 +3,8 @@
 namespace PSFS\base\types\traits;
 
 use PSFS\base\config\Config;
+use PSFS\base\runtime\RuntimeMode;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\Logger;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\LogHelper;
@@ -16,6 +18,8 @@ trait SystemTrait
 {
     use BoostrapTrait;
     private static bool $shutdownHandlerBound = false;
+    /** Long running servers: the last Dispatcher, weakly held so the first one is not retained for the whole worker life */
+    private static ?\WeakReference $shutdownTarget = null;
 
     /**
      * @var integer
@@ -74,11 +78,33 @@ trait SystemTrait
 		    restore_error_handler();
 	    }
 
+	    $retain = !RuntimeMode::isLongRunningServer() || CompatHelper::legacyEnabled(
+		    'runtime.shutdown.retain_dispatcher',
+		    false,
+		    'runtime.shutdown.retain_dispatcher=true keeps the first Dispatcher of a long running worker alive until it exits; this setting will be removed'
+	    );
+	    if (!$retain) {
+		    self::$shutdownTarget = \WeakReference::create($this);
+	    }
 	    if (!self::$shutdownHandlerBound) {
 		    self::$shutdownHandlerBound = true;
-		    register_shutdown_function([$this, 'handleShutdown']);
+		    register_shutdown_function($retain ? [$this, 'handleShutdown'] : [self::class, 'handleWorkerShutdown']);
 	    }
     }
+
+	/**
+	 * Shutdown of a long running worker: it reports the last error and, while the last Dispatcher is still alive,
+	 * the slow endpoint check. It holds no Dispatcher itself.
+	 */
+	public static function handleWorkerShutdown(): void
+	{
+		$target = self::$shutdownTarget?->get();
+		if (null !== $target) {
+			$target->handleShutdown();
+			return;
+		}
+		self::reportLastError();
+	}
 
 	/**
 	 * Error handler for warnings, notices and deprecations: they are logged in their channel and never shown
@@ -95,6 +121,19 @@ trait SystemTrait
 	}
 
 	public function handleShutdown(): void
+	{
+		self::reportLastError();
+
+		// Notify about slow service endpoints
+		if ($this->getTs() > 10 && null !== Config::getParam('log.slack.hook')) {
+			SlackHelper::getInstance()->trace('Slow service endpoint', '', '', [
+				'time' => round($this->getTs(), 3) . ' secs',
+				'memory' => round($this->getMem('MBytes'), 3) . ' Mb',
+			]);
+		}
+	}
+
+	private static function reportLastError(): void
 	{
 		$error = error_get_last();
 
@@ -149,14 +188,6 @@ trait SystemTrait
 					$error
 				);
 			}
-		}
-
-		// Notify about slow service endpoints
-		if ($this->getTs() > 10 && null !== Config::getParam('log.slack.hook')) {
-			SlackHelper::getInstance()->trace('Slow service endpoint', '', '', [
-				'time' => round($this->getTs(), 3) . ' secs',
-				'memory' => round($this->getMem('MBytes'), 3) . ' Mb',
-			]);
 		}
 	}
 

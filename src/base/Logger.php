@@ -13,6 +13,7 @@ use PSFS\base\exception\ConfigException;
 use PSFS\base\exception\GeneratorException;
 use PSFS\base\types\helpers\GeneratorHelper;
 use PSFS\base\types\helpers\Inspector;
+use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\LogHelper;
 use PSFS\base\types\helpers\SlackHelper;
 use PSFS\base\types\helpers\SyslogHandlerFactory;
@@ -48,6 +49,9 @@ class Logger
      * @var UidProcessor
      */
     private $uuid;
+    private ?StreamHandler $streamHandler = null;
+    /** Day (Ymd) of the file the stream points to, only tracked while writing to a daily file */
+    private string $streamDay = '';
     /**
      * @var string
      */
@@ -65,6 +69,7 @@ class Logger
         list($logger, $debug, $target, $closeStreamOnDestruct) = $this->setup($args);
         $this->closeStreamOnDestruct = $closeStreamOnDestruct;
         $this->stream = fopen($target, 'ab+');
+        $this->streamDay = $closeStreamOnDestruct ? date('Ymd') : '';
         if (false !== $this->stream && is_resource($this->stream)) {
             $this->addPushLogger($logger, $debug);
         } else {
@@ -182,6 +187,7 @@ class Logger
         if (null !== $channel) {
             $context['channel'] = $channel;
         }
+        $this->rotateDailyFile();
         return $this->logger->addRecord(
             $type,
             $msg,
@@ -217,6 +223,50 @@ class Logger
     }
 
     /**
+     * A process that lives for days (Swoole worker, queue worker) keeps writing to the file of the day it started.
+     * When the day changes the next record opens the file of the new day. log.rotate.daily=false keeps the file open.
+     */
+    private function rotateDailyFile(): void
+    {
+        if ('' === $this->streamDay || null === $this->streamHandler || $this->streamDay === date('Ymd')) {
+            return;
+        }
+        if (CompatHelper::legacyEnabled(
+            'log.rotate.daily',
+            true,
+            'log.rotate.daily=false keeps a long running process writing to the log file of the day it started; this setting will be removed'
+        )) {
+            return;
+        }
+        $this->reopenStream();
+    }
+
+    private function reopenStream(): void
+    {
+        try {
+            [$target] = $this->resolveLogOutputTarget();
+            $stream = fopen($target, 'ab+');
+        } catch (\Throwable) {
+            return;
+        }
+        if (false === $stream) {
+            return;
+        }
+        $previous = $this->streamHandler;
+        $handler = new StreamHandler($stream, \Monolog\Level::Debug);
+        $handler->setFormatter($this->createFormatter());
+        $handlers = array_map(static fn($h) => $h === $previous ? $handler : $h, $this->logger->getHandlers());
+        $this->logger->setHandlers($handlers);
+        $previous->close();
+        if (is_resource($this->stream)) {
+            fclose($this->stream);
+        }
+        $this->stream = $stream;
+        $this->streamHandler = $handler;
+        $this->streamDay = date('Ymd');
+    }
+
+    /**
      * @param bool $debug
      * @return StreamHandler
      * @throws \Exception
@@ -226,6 +276,7 @@ class Logger
         // Filtering is done per channel in addLog (log.level / log.level.<channel>), so the handler accepts everything
         $stream = new StreamHandler($this->stream, \Monolog\Level::Debug);
         $stream->setFormatter($this->createFormatter());
+        $this->streamHandler = $stream;
         return $stream;
     }
 

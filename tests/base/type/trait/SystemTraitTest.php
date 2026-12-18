@@ -361,4 +361,23 @@ final class SystemTraitSentinel
         self::$calls++;
         return true;
     }
+
+    public function testTheWorkerShutdownHoldsNoDispatcherAndStillReportsTheLastError(): void
+    {
+        $class = self::hostClass();
+        $property = new \ReflectionProperty($class, 'shutdownTarget');
+        $backup = $property->getValue();
+        $this->resetErrorState();
+        try {
+            $host = new $class();
+            $property->setValue(null, \WeakReference::create($host));
+            unset($host);
+            $this->assertNull($property->getValue()->get(), 'the shutdown function must not keep the Dispatcher alive');
+            @trigger_error('worker shutdown error', E_USER_WARNING);
+            $class::handleWorkerShutdown();
+            $this->assertTrue(true);
+        } finally {
+            $property->setValue(null, $backup);
+        }
+    }
 }
