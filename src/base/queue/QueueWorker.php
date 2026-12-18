@@ -33,21 +33,7 @@ class QueueWorker
                 usleep(max(1000, $idleSleepUs));
                 continue;
             }
-            try {
-                $this->dispatcher->execute($message);
-                $processed++;
-                if (null !== $output) {
-                    $output->writeln(sprintf('[queue] processed job %s on %s', $message['code'] ?? 'unknown', $queueName));
-                }
-            } catch (\Throwable $exception) {
-                Logger::log('[QueueWorker] Job execution failed: ' . $exception->getMessage(), LOG_ERR, [
-                    'queue' => $queueName,
-                    'code' => $message['code'] ?? null,
-                ]);
-                if (null !== $output) {
-                    $output->writeln(sprintf('<error>[queue] failed job %s on %s: %s</error>', $message['code'] ?? 'unknown', $queueName, $exception->getMessage()));
-                }
-            }
+            $processed += $this->processMessage($message, $queueName, $output) ? 1 : 0;
             $this->releaseJobMemory();
             if ($this->memoryLimitReached()) {
                 Logger::log('[QueueWorker] Memory limit reached, stopping so the supervisor restarts the worker', LOG_WARNING, [
@@ -58,6 +44,25 @@ class QueueWorker
             }
         }
         return $processed;
+    }
+
+    /**
+     * @return bool true when the job ran, false when it failed (the failure is logged and shown, not thrown)
+     */
+    private function processMessage(array $message, string $queueName, ?OutputInterface $output): bool
+    {
+        try {
+            $this->dispatcher->execute($message);
+        } catch (\Throwable $exception) {
+            Logger::log('[QueueWorker] Job execution failed: ' . $exception->getMessage(), LOG_ERR, [
+                'queue' => $queueName,
+                'code' => $message['code'] ?? null,
+            ]);
+            $output?->writeln(sprintf('<error>[queue] failed job %s on %s: %s</error>', $message['code'] ?? 'unknown', $queueName, $exception->getMessage()));
+            return false;
+        }
+        $output?->writeln(sprintf('[queue] processed job %s on %s', $message['code'] ?? 'unknown', $queueName));
+        return true;
     }
 
     private function releaseJobMemory(): void

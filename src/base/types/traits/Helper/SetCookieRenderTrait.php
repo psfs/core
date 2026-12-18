@@ -21,18 +21,21 @@ trait SetCookieRenderTrait
         if (!empty($options['domain'])) {
             $parts[] = 'Domain=' . (string)$options['domain'];
         }
-        if (!empty($options['secure'])) {
-            $parts[] = 'Secure';
-        }
-        if (!empty($options['httponly'])) {
-            $parts[] = 'HttpOnly';
-        }
+        $parts = array_merge($parts, self::cookieFlagAttributes($options));
         $sameSite = (string)($options['samesite'] ?? 'Lax');
         if ($sameSite !== '') {
             $parts[] = 'SameSite=' . $sameSite;
         }
 
         return implode('; ', $parts);
+    }
+
+    /**
+     * @return string[] the Secure and HttpOnly attributes that are set
+     */
+    private static function cookieFlagAttributes(array $options): array
+    {
+        return array_keys(array_filter(['Secure' => $options['secure'] ?? false, 'HttpOnly' => $options['httponly'] ?? false]));
     }
 
     public static function buildSessionCookieHeaderValue(string $sessionName, string $sessionId, array $params): string

@@ -17,6 +17,7 @@ use PSFS\base\types\helpers\SlackHelper;
 trait SystemTrait
 {
     use BoostrapTrait;
+    use LastPhpErrorTrait;
     private static bool $shutdownHandlerBound = false;
     /** Long running servers: the last Dispatcher, weakly held so the first one is not retained for the whole worker life */
     private static ?\WeakReference $shutdownTarget = null;
@@ -132,65 +133,6 @@ trait SystemTrait
 			]);
 		}
 	}
-
-	private static function reportLastError(): void
-	{
-		$error = error_get_last();
-
-		// Normalize errors while preserving the original fallback order
-		if ($error === null && json_last_error() !== JSON_ERROR_NONE) {
-			$error = [
-				'type' => E_WARNING,
-				'file' => '',
-				'line' => 0,
-				'message' => json_last_error_msg()
-			];
-		}
-
-		if ($error === null && preg_last_error() !== PREG_NO_ERROR) {
-			$error = [
-				'type' => E_WARNING,
-				'file' => '',
-				'line' => 0,
-				'message' => preg_last_error_msg()
-			];
-		}
-
-		if ($error === null) {
-			$dateErrors = \DateTime::getLastErrors();
-
-			if ($dateErrors !== false &&
-				($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0)) {
-				$error = [
-					'type' => E_WARNING,
-					'file' => '',
-					'line' => 0,
-					'message' => 'DateTime errors detected'
-				];
-			}
-		}
-
-		// Log errors respecting the configured error_reporting level
-		if ($error !== null && (error_reporting() & $error['type'])) {
-			$errno = $error['type'];
-			$errfile = $error['file'];
-			$errline = $error['line'];
-			$errstr = $error['message'];
-
-			$level = LogHelper::reportPhpError($errno, (string)$errstr, (string)$errfile, (int)$errline);
-
-			// Slack only for real failures, not for PHP warnings, notices or deprecations
-			if (null !== Config::getParam('log.slack.hook') && \Monolog\Level::Critical === $level) {
-				SlackHelper::getInstance()->trace(
-					$errstr,
-					$errfile,
-					$errline,
-					$error
-				);
-			}
-		}
-	}
-
 
     protected function initiateStats(): void
     {

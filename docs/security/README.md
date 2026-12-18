@@ -33,5 +33,5 @@ The full list lives in the [security policy](../../SECURITY.md#required-security
 <!-- nav:start -->
 ---
 
-← Previous: [PHP compatibility](../php-compatibility.md) · Next: [Security policy](../../SECURITY.md) →
+← Previous: [Code structure and quality](../code-structure.md) · Next: [Security policy](../../SECURITY.md) →
 <!-- nav:end -->

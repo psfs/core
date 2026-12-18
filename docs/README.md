@@ -18,7 +18,7 @@ New to the project? Follow this path:
 4. [Propel workflow](./propel-workflow.md): schema, model generation, migrations and rollback.
    [Schema changes and migrations](./migrations.md): what the generator writes, ordering guarantees, switches and limits.
 
-Contributing to the core? Add [PHP compatibility](./php-compatibility.md) and the [security overview](./security/README.md) to that list, and validate every change inside Docker.
+Contributing to the core? Add [PHP compatibility](./php-compatibility.md), [code structure and quality](./code-structure.md) and the [security overview](./security/README.md) to that list, and validate every change inside Docker.
 
 ## Guides
 
@@ -35,6 +35,7 @@ Contributing to the core? Add [PHP compatibility](./php-compatibility.md) and th
 | Page | What it covers |
 |---|---|
 | [PHP compatibility](./php-compatibility.md) | Supported PHP versions, validation baseline, Propel and PHP 8.5 |
+| [Code structure and quality](./code-structure.md) | Complexity limits, the traits each large class is split into, how they are tested |
 
 ## Security
 

@@ -2,8 +2,12 @@
 
 namespace PSFS\runtime\swoole;
 
+use PSFS\runtime\swoole\traits\UpstreamOriginTrait;
+
 final class UiDevelopmentProxyResolver
 {
+    use UpstreamOriginTrait;
+
     public function resolve(string $requestUri, mixed $configuredPath, mixed $developmentUpstream): ?UiDevelopmentProxyTarget
     {
         $mount = $this->resolveMount($configuredPath);
@@ -55,17 +59,7 @@ final class UiDevelopmentProxyResolver
             return null;
         }
         $parts = parse_url($value);
-        if (!is_array($parts)
-            || !in_array(strtolower((string)($parts['scheme'] ?? '')), ['http', 'https'], true)
-            || empty($parts['host'])
-            || isset($parts['query'])
-            || isset($parts['fragment'])
-            || isset($parts['user'])
-            || isset($parts['pass'])
-            || (isset($parts['path']) && $parts['path'] !== '' && $parts['path'] !== '/')) {
-            return null;
-        }
-        return rtrim($value, '/');
+        return is_array($parts) && $this->isOriginOnly($parts) ? rtrim($value, '/') : null;
     }
 
     private function matches(string $path, string $mount): bool
