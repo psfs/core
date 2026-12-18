@@ -45,5 +45,5 @@ Because the fix lives in the dependency, downstream applications and fresh
 <!-- nav:start -->
 ---
 
-← Previous: [Propel workflow](./propel-workflow.md) · Next: [Security overview](./security/README.md) →
+← Previous: [Propel workflow](./propel-workflow.md) · Next: [Code structure and quality](./code-structure.md) →
 <!-- nav:end -->

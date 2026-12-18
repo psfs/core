@@ -2,11 +2,14 @@
 
 namespace PSFS\base\queue;
 
+use PSFS\base\types\traits\Queue\ParallelWorkersTrait;
 use RuntimeException;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class ParallelQueueRunner
 {
+    use ParallelWorkersTrait;
+
     public function run(
         string $queueName,
         int $workers,
@@ -21,51 +24,9 @@ class ParallelQueueRunner
         if (!$this->canSpawnProcesses()) {
             throw new RuntimeException('proc_open is required to run queue workers in parallel');
         }
-        $processes = [];
-        for ($index = 1; $index <= $workers; $index++) {
-            $command = $this->buildWorkerCommand($queueName, $maxJobs, $idleSleepUs, $stopWhenEmpty);
-            $descriptor = $this->createProcessDescriptor();
-            $pipes = [];
-            $process = $this->openProcess($command, $descriptor, $pipes, BASE_DIR);
-            if (!is_resource($process)) {
-                throw new RuntimeException(sprintf('Unable to spawn worker %d', $index));
-            }
-            $this->closeStream($pipes[0] ?? null);
-            $this->setStreamBlocking($pipes[1] ?? null, false);
-            $this->setStreamBlocking($pipes[2] ?? null, false);
-            $processes[] = [
-                'index' => $index,
-                'process' => $process,
-                'stdout' => $pipes[1],
-                'stderr' => $pipes[2],
-            ];
-            if (null !== $output) {
-                $output->writeln(sprintf('[queue] spawned worker %d for %s', $index, $queueName));
-            }
-        }
+        $processes = $this->spawnWorkers($queueName, $workers, $maxJobs, $idleSleepUs, $stopWhenEmpty, $output);
 
-        $exitCode = 0;
-        do {
-            $running = false;
-            foreach ($processes as $key => $processData) {
-                $this->flushStream($processData['stdout'], sprintf('[worker:%d]', $processData['index']), $output);
-                $this->flushStream($processData['stderr'], sprintf('[worker:%d:err]', $processData['index']), $output);
-                $status = $this->getProcessStatus($processData['process']);
-                if ($status['running']) {
-                    $running = true;
-                    continue;
-                }
-                $exitCode = max($exitCode, $this->closeProcess($processData['process']));
-                $this->closeStream($processData['stdout']);
-                $this->closeStream($processData['stderr']);
-                unset($processes[$key]);
-            }
-            if ($running) {
-                $this->sleep(100000);
-            }
-        } while ($running || [] !== $processes);
-
-        return $exitCode;
+        return $this->superviseWorkers($processes, $output);
     }
 
     public function buildWorkerCommand(string $queueName, int $maxJobs, int $idleSleepUs, bool $stopWhenEmpty): string
@@ -80,23 +41,6 @@ class ParallelQueueRunner
             '--stop-when-empty=' . escapeshellarg($stopWhenEmpty ? '1' : '0'),
         ];
         return implode(' ', $parts);
-    }
-
-    private function flushStream($stream, string $prefix, ?OutputInterface $output): void
-    {
-        if (!is_resource($stream)) {
-            return;
-        }
-        // Without an output the streams are still drained: a full pipe would block the worker process
-        $chunk = $this->readStream($stream);
-        if (null === $output || false === $chunk || '' === $chunk) {
-            return;
-        }
-        foreach (preg_split('/\R/', trim($chunk)) as $line) {
-            if ('' !== $line) {
-                $output->writeln($prefix . ' ' . $line);
-            }
-        }
     }
 
     protected function canSpawnProcesses(): bool

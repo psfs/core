@@ -1,0 +1,72 @@
+name: Release
+
+# Manual trigger: creates the tag on the selected ref and publishes a GitHub release
+# whose notes list every commit since the previous release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New version (tag name, same format as the existing tags, e.g. 2.6.0)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Mark the release as a pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Invalid version '$VERSION' (expected e.g. 2.6.0)"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "::error::The tag $VERSION already exists"
+            exit 1
+          fi
+
+      - name: Build the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREVIOUS=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')
+          {
+            echo "## Changes"
+            echo
+            if [ -n "$PREVIOUS" ]; then
+              git log "${PREVIOUS}..HEAD" --no-merges --pretty=format:'- %s (%h)'
+              echo
+              echo
+              echo "**Full changelog**: https://github.com/${{ github.repository }}/compare/${PREVIOUS}...${{ inputs.version }}"
+            else
+              git log --no-merges --pretty=format:'- %s (%h)'
+              echo
+            fi
+          } > release-notes.md
+          echo "PREVIOUS=$PREVIOUS" >> "$GITHUB_ENV"
+          cat release-notes.md
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          FLAGS=""
+          if [ "$PRERELEASE" = "true" ]; then FLAGS="--prerelease"; fi
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file release-notes.md $FLAGS
