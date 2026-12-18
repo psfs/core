@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -43,6 +43,8 @@ jobs:
       - name: Build the release notes
         env:
           GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
         run: |
           PREVIOUS=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')
           {
@@ -52,7 +54,7 @@ jobs:
               git log "${PREVIOUS}..HEAD" --no-merges --pretty=format:'- %s (%h)'
               echo
               echo
-              echo "**Full changelog**: https://github.com/${{ github.repository }}/compare/${PREVIOUS}...${{ inputs.version }}"
+              echo "**Full changelog**: https://github.com/${REPOSITORY}/compare/${PREVIOUS}...${VERSION}"
             else
               git log --no-merges --pretty=format:'- %s (%h)'
               echo
