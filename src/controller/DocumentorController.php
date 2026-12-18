@@ -23,9 +23,6 @@ use PSFS\services\DocumentorService;
 class DocumentorController extends Controller
 {
     const DOMAIN = 'ROOT';
-    /**
-     * @var array<string, array{doc:array, expires:int}>
-     */
     private const DOC_TYPES = [
         ApiController::PSFS_DOC,
         ApiController::SWAGGER_DOC,
@@ -37,6 +34,11 @@ class DocumentorController extends Controller
     private const DOC_MAX_EXECUTION_TIME = 120;
     private const DOC_CACHE_ENTRIES = 16;
 
+    /**
+     * The documents are kept as JSON text: a PHP array of the same document takes several times the memory
+     * (api.doc.cache.serialized=false keeps arrays, as before)
+     * @var array<string, array{doc:array|string, expires:int}>
+     */
     private static array $docsCache = [];
 
     #[Injectable(class: DocumentorService::class)]
@@ -141,7 +143,7 @@ class DocumentorController extends Controller
 
         $entry = self::$docsCache[$request['cache_key']];
         if ($entry['expires'] >= time()) {
-            return $entry['doc'];
+            return is_string($entry['doc']) ? json_decode($entry['doc'], true) : $entry['doc'];
         }
 
         unset(self::$docsCache[$request['cache_key']]);
@@ -183,13 +185,33 @@ class DocumentorController extends Controller
         ) {
             return;
         }
+        $stored = $this->docToStore($doc);
+        if (null === $stored) {
+            return;
+        }
         if (count(self::$docsCache) >= self::DOC_CACHE_ENTRIES) {
             array_shift(self::$docsCache);
         }
         self::$docsCache[$request['cache_key']] = [
-            'doc' => $doc,
+            'doc' => $stored,
             'expires' => time() + $request['cache_ttl'],
         ];
+    }
+
+    /**
+     * @return array|string|null null when the document can not be encoded, so it is not cached
+     */
+    private function docToStore(array $doc): array|string|null
+    {
+        if (CompatHelper::legacyEnabled(
+            'api.doc.cache.serialized',
+            true,
+            'api.doc.cache.serialized=false keeps the cached documentation as PHP arrays, which take several times the memory; this setting will be removed'
+        )) {
+            return $doc;
+        }
+        $json = json_encode($doc);
+        return false === $json ? null : $json;
     }
 
     /**

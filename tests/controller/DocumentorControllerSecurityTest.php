@@ -139,4 +139,19 @@ class DocumentorControllerSecurityTest extends TestCase
         $this->prepare();
         self::assertSame('0', ini_get('max_execution_time'));
     }
+
+    public function testTheCachedDocumentIsKeptAsJsonTextAndServedAsTheSameArray(): void
+    {
+        $store = new \ReflectionMethod(DocumentorController::class, 'storeApiDoc');
+        $cached = new \ReflectionMethod(DocumentorController::class, 'cachedApiDoc');
+        $controller = $this->controller();
+        $doc = ['info' => ['title' => 'Ünïcode', 'paths' => ['/a' => ['get' => []]]]];
+        $request = ['type' => 'swagger', 'download' => false, 'cache_ttl' => 300, 'cache_key' => 'd:swagger:v1'];
+
+        $store->invoke($controller, $request, $doc);
+
+        $entry = (new \ReflectionProperty(DocumentorController::class, 'docsCache'))->getValue()['d:swagger:v1'];
+        self::assertIsString($entry['doc'], 'The cache retains text, not a PHP array');
+        self::assertSame($doc, $cached->invoke($controller, $request));
+    }
 }

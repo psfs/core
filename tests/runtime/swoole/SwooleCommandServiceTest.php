@@ -49,6 +49,25 @@ class SwooleCommandServiceTest extends TestCase
         $this->assertNull($factory->server);
     }
 
+    public function testCoroutinesCanBeDisabledWithTheCompatibilitySwitch(): void
+    {
+        putenv('PSFS_SWOOLE_ENABLE_COROUTINE=false');
+        try {
+            $factory = new ServerFactoryDouble();
+            $service = new SwooleCommandService(
+                new RuntimeInspectorDouble(true, 'default'),
+                new PidStoreDouble(),
+                new SignalSenderDouble(),
+                $factory,
+                static fn() => new HandlerDouble()
+            );
+            $service->start(['pid-file' => '/tmp/swoole-co.pid'], new BufferedOutput());
+            $this->assertFalse($factory->server->settings['enable_coroutine']);
+        } finally {
+            putenv('PSFS_SWOOLE_ENABLE_COROUTINE');
+        }
+    }
+
     public function testStartConfiguresServerAndWritesPidOnStartEvent(): void
     {
         $runtime = new RuntimeInspectorDouble(true, 'default');

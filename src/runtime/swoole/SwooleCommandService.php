@@ -4,6 +4,7 @@ namespace PSFS\runtime\swoole;
 
 use LogicException;
 use PSFS\base\runtime\RuntimeMode;
+use PSFS\base\types\helpers\CompatHelper;
 use Symfony\Component\Console\Output\OutputInterface;
 
 interface SwooleRuntimeInspectorInterface
@@ -188,7 +189,7 @@ class SwooleCommandService
             'max_request' => $maxRequest,
             'daemonize' => $daemonize,
             'log_file' => $logFile,
-            'enable_coroutine' => true,
+            'enable_coroutine' => CompatHelper::flag('swoole.enable_coroutine', true),
             'websocket_subprotocol' => 'vite-hmr',
         ]);
 
