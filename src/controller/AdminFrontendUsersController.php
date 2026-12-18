@@ -8,18 +8,19 @@ use PSFS\base\admin\AdminFrontendCsrf;
 use PSFS\base\admin\AdminFormSchemaFactory;
 use PSFS\base\config\AdminForm;
 use PSFS\base\Request;
-use PSFS\base\exception\ApiException;
 use PSFS\base\types\helpers\attributes\HttpMethod;
 use PSFS\base\types\helpers\attributes\Route;
 use PSFS\base\types\helpers\attributes\Visible;
 use PSFS\base\types\helpers\AdminPasswordPolicy;
-use PSFS\base\types\helpers\CompatHelper;
+use PSFS\base\types\traits\Admin\AdminUserApiTrait;
 use PSFS\controller\base\Admin;
 use PSFS\services\AdminServices;
 
 /** JSON-only user-management contract consumed by the native Admin 2.0 screen. */
 class AdminFrontendUsersController extends Admin
 {
+    use AdminUserApiTrait;
+
     #[HttpMethod('GET')]
     #[Route('/admin/api/v2/users')]
     #[Visible(false)]
@@ -43,39 +44,20 @@ class AdminFrontendUsersController extends Admin
     {
         AdminFrontendCsrf::assertValid();
         $this->assertSuperAdminAccess();
-        $payload = $this->requestPayload();
-        $values = $payload['values'] ?? null;
-        if (!$this->isRecord($values) || $values === []) {
-            return $this->json(AdminApiResponse::failure(t('Invalid user payload'), [
-                'payload' => [t('Expected a values object')],
-            ]), 422);
+        $values = $this->userValues();
+        if (null === $values) {
+            return $this->invalidUserPayload();
         }
 
-        $form = $this->adminForm();
-        $form->setMethod('POST')->build();
-        $form->setData($values);
-        $errors = $this->requiredFieldErrors($values);
-        if ($errors !== [] || !$form->isValid()) {
-            return $this->json(AdminApiResponse::failure(
-                t('Invalid user'),
-                $errors + $this->fieldErrors($form)
-            ), 422);
+        $form = $this->buildUserForm($values);
+        $errors = $this->userFormErrors($form, $values) ?? $this->passwordErrors(
+            AdminPasswordPolicy::validateNewPassword($form->getFieldValue('password'))
+        );
+        if (null !== $errors) {
+            return $this->json(AdminApiResponse::failure(t('Invalid user'), $errors), 422);
         }
 
-        $passwordErrors = AdminPasswordPolicy::validateNewPassword($form->getFieldValue('password'));
-        if ($passwordErrors) {
-            return $this->json(AdminApiResponse::failure(t('Invalid user'), [
-                'password' => $passwordErrors,
-            ]), 422);
-        }
-
-        if (!$this->saveUser($form->getData())) {
-            return $this->json(AdminApiResponse::failure(
-                t('Error while saving administrators, please verify filesystem permissions')
-            ), 500);
-        }
-
-        return $this->json(AdminApiResponse::success([], t('User created successfully')));
+        return $this->persistUser($form, t('User created successfully'));
     }
 
     #[HttpMethod('PUT')]
@@ -92,14 +74,10 @@ class AdminFrontendUsersController extends Admin
             ), 404);
         }
 
-        $payload = $this->requestPayload();
-        $values = $payload['values'] ?? null;
-        if (!$this->isRecord($values) || $values === []) {
-            return $this->json(AdminApiResponse::failure(t('Invalid user payload'), [
-                'payload' => [t('Expected a values object')],
-            ]), 422);
+        $values = $this->userValues();
+        if (null === $values) {
+            return $this->invalidUserPayload();
         }
-
         $submittedUsername = $values['username'] ?? $username;
         if (!is_string($submittedUsername) || $submittedUsername !== $username) {
             return $this->json(AdminApiResponse::failure(t('Invalid user payload'), [
@@ -108,50 +86,15 @@ class AdminFrontendUsersController extends Admin
         }
         $values['username'] = $username;
 
-        $form = $this->adminForm();
-        $form->setMethod('POST')->build();
-        $form->setData($values);
-        $errors = $this->requiredFieldErrors($values);
-        if ($errors !== [] || !$form->isValid()) {
-            return $this->json(AdminApiResponse::failure(
-                t('Invalid user'),
-                $errors + $this->fieldErrors($form)
-            ), 422);
-        }
-
-        $passwordErrors = $this->updatedPasswordErrors($form->getFieldValue('password'));
-        if ($passwordErrors) {
-            return $this->json(AdminApiResponse::failure(t('Invalid user'), [
-                'password' => $passwordErrors,
-            ]), 422);
-        }
-
-        if (!$this->saveUser($form->getData())) {
-            return $this->json(AdminApiResponse::failure(
-                t('Error while saving administrators, please verify filesystem permissions')
-            ), 500);
-        }
-
-        return $this->json(AdminApiResponse::success([], t('User updated successfully')));
-    }
-
-    /**
-     * The password policy also applies when a password is changed through update. An empty value keeps the
-     * current one. security.password_policy.on_update=false restores the previous behaviour (deprecated).
-     * @return string[]
-     */
-    private function updatedPasswordErrors(mixed $password): array
-    {
-        if (!is_string($password) || '' === $password) {
-            return [];
-        }
-        $legacy = CompatHelper::legacyEnabled(
-            'security.password_policy.on_update',
-            true,
-            'security.password_policy.on_update=false lets the admin users API set passwords that '
-            . 'break the password policy; this switch will be removed'
+        $form = $this->buildUserForm($values);
+        $errors = $this->userFormErrors($form, $values) ?? $this->passwordErrors(
+            $this->updatedPasswordErrors($form->getFieldValue('password'))
         );
-        return $legacy ? [] : AdminPasswordPolicy::validateNewPassword($password);
+        if (null !== $errors) {
+            return $this->json(AdminApiResponse::failure(t('Invalid user'), $errors), 422);
+        }
+
+        return $this->persistUser($form, t('User updated successfully'));
     }
 
     #[HttpMethod('DELETE')]
@@ -208,25 +151,6 @@ class AdminFrontendUsersController extends Admin
         Security::getInstance()->deleteUser($username);
     }
 
-    private function assertSuperAdminAccess(): void
-    {
-        $security = Security::getInstance();
-        if (!$security->isSuperAdmin() && !Security::isTest()) {
-            throw new ApiException(t('Restricted area'), 403);
-        }
-    }
-
-    /** @param mixed $value */
-    private function isRecord($value): bool
-    {
-        return is_array($value) && ($value === [] || array_is_list($value) === false);
-    }
-
-    private function isValidUsername(string $username): bool
-    {
-        return strlen($username) <= 120 && preg_match('/^[A-Za-z0-9._@_\-]+$/', $username) === 1;
-    }
-
     /**
      * @param array<string,array<string,mixed>> $admins
      * @param array<string,string> $profiles
@@ -245,36 +169,5 @@ class AdminFrontendUsersController extends Admin
         }
 
         return $users;
-    }
-
-    /** @return array<string,string[]> */
-    private function fieldErrors(AdminForm $form): array
-    {
-        $errors = [];
-        foreach ($form->getFields() as $field => $definition) {
-            if (is_array($definition) && !empty($definition['error'])) {
-                $errors[(string) $field] = [(string) $definition['error']];
-            }
-        }
-
-        return $errors;
-    }
-
-    /** @return array<string,string[]> */
-    private function requiredFieldErrors(array $values): array
-    {
-        $errors = [];
-        foreach (['username', 'password', 'profile'] as $field) {
-            $value = $values[$field] ?? null;
-            if ($value === null || (is_string($value) && trim($value) === '') || (is_array($value) && $value === [])) {
-                $errors[(string) $field] = [strip_tags(str_replace(
-                    '%s',
-                    '<strong>' . $field . '</strong>',
-                    t('Field %s is required')
-                ))];
-            }
-        }
-
-        return $errors;
     }
 }
