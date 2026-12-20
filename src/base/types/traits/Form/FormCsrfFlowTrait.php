@@ -7,7 +7,7 @@ trait FormCsrfFlowTrait
     /**
      * @return array{0:string,1:string}
      */
-    private function resolveCsrfFieldNames(): array
+    protected function resolveCsrfFieldNames(): array
     {
         $formName = (string)$this->getName();
         return [$formName . '_token', $formName . $this->csrfTokenKeyFieldSuffix()];
@@ -16,7 +16,7 @@ trait FormCsrfFlowTrait
     /**
      * @return array{token:string,expires_at:int,form:string}
      */
-    private function buildCsrfStorageEntry(string $token, string $formKey): array
+    protected function buildCsrfStorageEntry(string $token, string $formKey): array
     {
         return [
             'token' => $token,
@@ -25,7 +25,7 @@ trait FormCsrfFlowTrait
         ];
     }
 
-    private function isStoredTokenEntryValid(mixed $entry, string $formKey): bool
+    protected function isStoredTokenEntryValid(mixed $entry, string $formKey): bool
     {
         if (!is_array($entry)) {
             return false;
