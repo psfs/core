@@ -33,6 +33,12 @@ trait TranslationLoadTrait
 
     abstract protected static function catalogInSession(): bool;
 
+    abstract protected static function localeCachedVersionKey(): string;
+
+    abstract protected static function localeCachedTagKey(): string;
+
+    abstract protected static function customLocaleSessionKey(): string;
+
     abstract protected static function generateTranslationsKeys($locale);
 
     abstract protected static function extractBaseTranslations($locale = null);
@@ -55,7 +61,7 @@ trait TranslationLoadTrait
         );
         self::$locale = self::resolveLocale($sessionLocale, $forceReload);
         $locale = self::$locale;
-        $version = $session->getSessionKey(static::LOCALE_CACHED_VERSION);
+        $version = $session->getSessionKey(static::localeCachedVersionKey());
         $configVersion = self::$locale . '_' . Config::getParam('cache.var', 'v1');
         if ($forceReload) {
             self::forceTranslationsReload($locale);
@@ -67,7 +73,7 @@ trait TranslationLoadTrait
             self::$generate = (bool)Config::getParam('i18n.autogenerate', false);
             if (null !== $version && $version === $configVersion && self::catalogInSession()) {
                 Inspector::stats('[translationsCheckLoad] Translations loaded from session', Inspector::SCOPE_DEBUG);
-                self::$translations = $session->getSessionKey(static::LOCALE_CACHED_TAG) ?: [];
+                self::$translations = $session->getSessionKey(static::localeCachedTagKey()) ?: [];
             } else {
                 $effectiveCustomKey = self::resolveCustomKey($customKey, $session, $useBase);
                 $loaded = self::loadTranslationsFromCatalog($locale, $effectiveCustomKey, $session, $configVersion);
@@ -117,7 +123,7 @@ trait TranslationLoadTrait
         if ($useBase) {
             return $customKey;
         }
-        return $customKey ?: $session->getSessionKey(static::CUSTOM_LOCALE_SESSION_KEY);
+        return $customKey ?: $session->getSessionKey(static::customLocaleSessionKey());
     }
 
     protected static function loadTranslationsFromCatalog(
@@ -143,8 +149,8 @@ trait TranslationLoadTrait
         self::$translations[$locale] = array_merge($standardTranslations, $customTranslations);
         self::generateTranslationsKeys($locale);
         if (self::catalogInSession()) {
-            $session->setSessionKey(static::LOCALE_CACHED_TAG, self::$translations);
-            $session->setSessionKey(static::LOCALE_CACHED_VERSION, $configVersion);
+            $session->setSessionKey(static::localeCachedTagKey(), self::$translations);
+            $session->setSessionKey(static::localeCachedVersionKey(), $configVersion);
         }
         return true;
     }

@@ -20,7 +20,7 @@ trait PhinxColumnDiffTrait
 
     abstract protected static function columnName(Column $column): string;
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderRenamedColumns(string $table, TableDiff $diff): array
     {
         $renamedColumns = $diff->getRenamedColumns();
@@ -34,7 +34,7 @@ trait PhinxColumnDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderAddedAndModifiedColumns(string $tableName, string $table, TableDiff $diff): array
     {
         $statements = [];
@@ -85,7 +85,7 @@ trait PhinxColumnDiffTrait
      * An AUTO_INCREMENT column that is about to leave the table can not stay without a key: it stops being
      * AUTO_INCREMENT before the primary key changes
      *
-     * @return list<string>
+     * @return string[]
      */
     protected function renderAutoIncrementRelease(string $table, TableDiff $diff): array
     {
@@ -98,7 +98,7 @@ trait PhinxColumnDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderColumnsAfterPrimaryKey(string $table, TableDiff $diff): array
     {
         $statements = [];
@@ -115,7 +115,7 @@ trait PhinxColumnDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderPrimaryKeyChange(string $tableName, string $table, TableDiff $diff): array
     {
         if (!$diff->hasModifiedPk()) {
@@ -130,7 +130,7 @@ trait PhinxColumnDiffTrait
         return [$table . '->changePrimaryKey(' . $this->export($keys === [] ? null : $keys) . ')->update();'];
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderRemovedColumns(string $table, TableDiff $diff): array
     {
         $statements = [];

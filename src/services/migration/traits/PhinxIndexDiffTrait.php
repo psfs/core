@@ -18,7 +18,7 @@ trait PhinxIndexDiffTrait
 
     abstract protected function renderForeignKeyOperation(string $table, $foreignKey): string;
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderRemovedIndices(string $table, TableDiff $diff): array
     {
         $statements = [];
@@ -28,7 +28,7 @@ trait PhinxIndexDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderModifiedIndexDrops(string $table, TableDiff $diff): array
     {
         $statements = [];
@@ -41,7 +41,7 @@ trait PhinxIndexDiffTrait
     /**
      * The new version of a modified index is created after the columns it may use exist
      *
-     * @return list<string>
+     * @return string[]
      */
     protected function renderModifiedIndexAdds(string $table, TableDiff $diff): array
     {
@@ -52,7 +52,7 @@ trait PhinxIndexDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderAddedIndices(string $table, TableDiff $diff): array
     {
         $statements = [];
@@ -62,7 +62,7 @@ trait PhinxIndexDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderForeignKeyChanges(string $table, TableDiff $diff): array
     {
         $statements = [];

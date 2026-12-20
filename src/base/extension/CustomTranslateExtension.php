@@ -23,6 +23,21 @@ class CustomTranslateExtension extends AbstractExtension
     const LOCALE_CACHED_VERSION = '__PSFS_LOCALE_VERSION__';
     const LOCALE_CACHED_TAG = '__PSFS_TRANSLATIONS__';
 
+    protected static function localeCachedVersionKey(): string
+    {
+        return self::LOCALE_CACHED_VERSION;
+    }
+
+    protected static function localeCachedTagKey(): string
+    {
+        return self::LOCALE_CACHED_TAG;
+    }
+
+    protected static function customLocaleSessionKey(): string
+    {
+        return self::CUSTOM_LOCALE_SESSION_KEY;
+    }
+
     public static function resetRuntimeState(): void
     {
         self::dropInstance();

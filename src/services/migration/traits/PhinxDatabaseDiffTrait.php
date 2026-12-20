@@ -43,7 +43,7 @@ trait PhinxDatabaseDiffTrait
         return $tables;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderRenamedTables(DatabaseDiff $diff): array
     {
         $statements = [];
@@ -57,7 +57,7 @@ trait PhinxDatabaseDiffTrait
         return $statements;
     }
 
-    /** @param array<string, TableDiff> $tables @return list<string> */
+    /** @param array<string, TableDiff> $tables @return string[] */
     protected function renderModifiedTableForeignKeyDrops(array $tables): array
     {
         $statements = [];
@@ -73,7 +73,7 @@ trait PhinxDatabaseDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderRemovedTableForeignKeyDrops(DatabaseDiff $diff): array
     {
         $statements = [];
@@ -87,7 +87,7 @@ trait PhinxDatabaseDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderRemovedTables(DatabaseDiff $diff): array
     {
         $statements = [];
@@ -97,7 +97,7 @@ trait PhinxDatabaseDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderAddedTables(DatabaseDiff $diff): array
     {
         $statements = [];
@@ -107,7 +107,7 @@ trait PhinxDatabaseDiffTrait
         return $statements;
     }
 
-    /** @return list<string> */
+    /** @return string[] */
     protected function renderAddedTableForeignKeys(DatabaseDiff $diff): array
     {
         $statements = [];
@@ -122,7 +122,7 @@ trait PhinxDatabaseDiffTrait
         return $statements;
     }
 
-    /** @param array<string, TableDiff> $tables @return list<string> */
+    /** @param array<string, TableDiff> $tables @return string[] */
     protected function renderModifiedTableForeignKeys(array $tables): array
     {
         $statements = [];
@@ -132,7 +132,7 @@ trait PhinxDatabaseDiffTrait
         return $statements;
     }
 
-    /** @param array<string, TableDiff> $tables @return list<string> */
+    /** @param array<string, TableDiff> $tables @return string[] */
     protected function renderModifiedTables(array $tables): array
     {
         $statements = [];
