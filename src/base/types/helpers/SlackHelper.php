@@ -32,20 +32,20 @@ class SlackHelper extends Service
             'text' => 'PSFS Error notifier',
             'attachments' => [
                 [
-                    "author_name" => $request->getRootUrl(true),
-                    "text" => $file . ($line !== '' ? ' [' . $line . ']' : ''),
+                    "author_name" => SensitiveDataHelper::text((string)$request->getRootUrl(true)),
+                    "text" => SensitiveDataHelper::text($file . ($line !== '' ? ' [' . $line . ']' : '')),
                     "color" => Config::getParam('debug', true) ? 'warning' : "danger",
-                    "title" => $message,
+                    "title" => SensitiveDataHelper::text($message instanceof \Throwable ? $message->getMessage() : (string)$message),
                     'fallback' => 'PSFS Error notifier',
                     "fields" => [
                         [
                             "title" => "Url",
-                            "value" => $request->getRequestUri(),
+                            "value" => SensitiveDataHelper::text((string)$request->getRequestUri()),
                             "short" => false
                         ],
                         [
                             "title" => "Method",
-                            "value" => $request->getMethod(),
+                            "value" => SensitiveDataHelper::text((string)$request->getMethod()),
                             "short" => false
                         ],
                         [

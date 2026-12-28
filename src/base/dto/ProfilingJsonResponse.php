@@ -2,13 +2,18 @@
 
 namespace PSFS\base\dto;
 
+use PSFS\base\types\helpers\SensitiveDataHelper;
+
 class ProfilingJsonResponse extends JsonResponse
 {
     public $profiling = [];
 
     public function setProfile(array $profiling)
     {
-        $this->profiling = $profiling;
+        // Preserve the Inspector entry count independently of the per-context redaction budget.
+        $this->profiling = array_is_list($profiling)
+            ? array_map(SensitiveDataHelper::redact(...), $profiling)
+            : SensitiveDataHelper::redact($profiling);
     }
 
     /**

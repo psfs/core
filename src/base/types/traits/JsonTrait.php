@@ -6,7 +6,9 @@ use PSFS\base\config\Config;
 use PSFS\base\dto\JsonResponse;
 use PSFS\base\dto\ProfilingJsonResponse;
 use PSFS\base\exception\GeneratorException;
+use PSFS\base\types\helpers\SensitiveFieldAudit;
 use PSFS\base\Logger;
+use PSFS\base\types\Api;
 use PSFS\base\types\helpers\I18nHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\ResponseHelper;
@@ -38,6 +40,9 @@ trait JsonTrait
         }
 
         $this->decodeJsonResponse($response);
+        if ($this instanceof Api) {
+            SensitiveFieldAudit::output($response);
+        }
 
         $mask = JSON_UNESCAPED_LINE_TERMINATORS | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_BIGINT_AS_STRING;
         if (Config::getParam('output.json.strict_numbers')) {

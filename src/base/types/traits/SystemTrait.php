@@ -68,9 +68,8 @@ trait SystemTrait
     {
 	    Inspector::stats('[SystemTrait] Added handlers for errors', Inspector::SCOPE_DEBUG);
 
-	    if (Config::getParam('debug')) {
-		    ini_set('display_errors', 1);
-	    }
+	    // Native PHP output bypasses the diagnostic filter, even in debug mode.
+	    ini_set('display_errors', '0');
 
 	    // Warning & Notice handler. A long-running worker (Swoole) builds the Dispatcher again for every request:
 	    // the handler is a static method, so it retains no request, and it is not stacked when it is already set

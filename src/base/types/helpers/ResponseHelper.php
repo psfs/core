@@ -136,6 +136,7 @@ class ResponseHelper
             Logger::log('Adding debug headers to render response');
             $vars["__DEBUG__"]["includes"] = get_included_files();
             $vars["__DEBUG__"]["trace"] = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
+            $vars["__DEBUG__"] = SensitiveDataHelper::redact($vars["__DEBUG__"]);
             self::setHeader('X-PSFS-DEBUG-TS: ' . Dispatcher::getInstance()->getTs() . ' s');
             self::setHeader('X-PSFS-DEBUG-MEM: ' . Dispatcher::getInstance()->getMem('MBytes') . ' MBytes');
             self::setHeader('X-PSFS-DEBUG-FILES: ' . count(get_included_files()) . ' files opened');

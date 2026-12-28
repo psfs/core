@@ -5,12 +5,12 @@
         traces: []
     };
     {% for include in __DEBUG__.includes %}
-    __debug.includes.push('{{ include }}');
+    __debug.includes.push('{{ include|e('js') }}');
     {% endfor %}
     {% for index, trace in __DEBUG__.trace %}
     __debug.traces.push({
     {% for key, value in trace %}
-        {% if loop.index > 1 %},{% endif %}{{key}}: '{{ value | raw }}'
+        {% if loop.index > 1 %},{% endif %}'{{ key|e('js') }}': '{{ value|e('js') }}'
     {% endfor %}
     });
     {% endfor %}

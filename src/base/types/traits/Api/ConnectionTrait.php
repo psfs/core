@@ -89,7 +89,9 @@ trait ConnectionTrait
     protected function traceDebugQuery()
     {
         if (Config::getParam('debug')) {
-            Logger::log($this->con->getLastExecutedQuery() ?: 'Empty Query', LOG_DEBUG);
+            // Interpolated SQL can contain positional credentials without field labels.
+            $query = $this->con->getLastExecutedQuery();
+            Logger::log($query ? 'Executed query' : 'Empty Query', LOG_DEBUG, ['bytes' => strlen((string)$query)]);
         }
     }
 

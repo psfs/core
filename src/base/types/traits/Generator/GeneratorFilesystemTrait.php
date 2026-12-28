@@ -2,6 +2,7 @@
 
 namespace PSFS\base\types\traits\Generator;
 
+use PSFS\base\types\helpers\SensitiveDataHelper;
 use Exception;
 use PSFS\base\exception\ConfigException;
 use PSFS\base\exception\GeneratorException;
@@ -39,7 +40,7 @@ trait GeneratorFilesystemTrait
                 try {
                     self::deleteDir($target);
                 } catch (\Throwable $e) {
-                    syslog(LOG_INFO, $e->getMessage());
+                    syslog(LOG_INFO, SensitiveDataHelper::text($e->getMessage()));
                 }
             }
         }
@@ -57,7 +58,7 @@ trait GeneratorFilesystemTrait
                     throw new Exception(t('Can\'t create directory ') . $dir);
                 }
             } catch (\Throwable $e) {
-                syslog(LOG_WARNING, $e->getMessage());
+                syslog(LOG_WARNING, SensitiveDataHelper::text($e->getMessage()));
                 if (!file_exists(dirname($dir))) {
                     throw new GeneratorException($e->getMessage() . $dir);
                 }

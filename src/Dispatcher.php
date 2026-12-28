@@ -23,6 +23,7 @@ use PSFS\base\types\helpers\AdminWhitelistHelper;
 use PSFS\base\types\helpers\I18nHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\RequestHelper;
+use PSFS\base\types\helpers\SecurityProfileAudit;
 use PSFS\base\types\helpers\attributes\Injectable;
 use PSFS\base\types\traits\SystemTrait;
 use PSFS\controller\ConfigController;
@@ -64,12 +65,14 @@ class Dispatcher extends Singleton
      */
     public function init()
     {
-        Config::getInstance();
+        $config = Config::getInstance();
         Inspector::stats('[Dispatcher] Dispatcher init', Inspector::SCOPE_DEBUG);
         $this->initiateStats();
         parent::init();
         I18nHelper::setLocale();
         $this->bindWarningAsExceptions();
+        // Long-running workers may have refreshed Config since the file-level bootstrap.
+        SecurityProfileAudit::review($config);
         $this->actualUri = Request::getInstance()->getServer('REQUEST_URI');
         Inspector::stats('[Dispatcher] Dispatcher init end', Inspector::SCOPE_DEBUG);
         EventHelper::addEvent(EventHelper::EVENT_END_REQUEST, CloseSessionEvent::class);

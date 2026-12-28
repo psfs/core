@@ -57,7 +57,10 @@ class SyslogSocketHandler extends SocketHandler
             $writingTimeout,
             $connectionTimeout
         );
+        // The socket handler may also be used without the PSFS logger.
+        $this->pushProcessor(SensitiveDataHelper::record(...));
         $this->framing = 'tcp' === $protocol ? "\n" : '';
+        $this->ident = SensitiveDataHelper::text($this->ident);
         $this->hostname = (string)(gethostname() ?: '-');
         $this->pid = (string)(getmypid() ?: '-');
     }

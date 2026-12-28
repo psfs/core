@@ -80,6 +80,11 @@ class SyslogHandlerFactoryTest extends TestCase
         $this->assertMatchesRegularExpression($pattern, (string)$line);
         $this->assertStringContainsString('PSFS.ERROR: multi line {"k":"v"}', (string)$line);
         $this->assertStringEndsWith("\n", (string)$line);
+
+        $logger->error('request?token=CANARY', ['nested' => ['password' => 'CANARY']]);
+        $filtered = (string)fgets($client);
+        self::assertStringContainsString('request?token=***', $filtered);
+        self::assertStringNotContainsString('CANARY', $filtered);
     }
 
     public static function rfcProvider(): array

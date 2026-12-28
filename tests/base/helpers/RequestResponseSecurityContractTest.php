@@ -313,6 +313,10 @@ class RequestResponseSecurityContractTest extends TestCase
         $this->assertIsArray($jsonPayload);
         $this->assertFalse($jsonPayload['success'] ?? true);
         $this->assertEquals('Missing Json', $jsonPayload['message'] ?? null);
+        $error = new \Exception('Missing resource?api_key=CANARY', 404);
+        $filtered = (string)ResponseHelper::httpNotFound($error, true);
+        self::assertStringContainsString('api_key=***', $filtered);
+        self::assertStringNotContainsString('CANARY', $filtered);
 
         $request->setServer([
             'REQUEST_METHOD' => 'GET',
@@ -323,6 +327,8 @@ class RequestResponseSecurityContractTest extends TestCase
         $htmlResponse = ResponseHelper::httpNotFound(new \Exception('Missing Html', 404), false);
         $this->assertIsString($htmlResponse);
         $this->assertStringNotContainsString('"success":false', $htmlResponse);
+        $filteredHtml = (string)ResponseHelper::httpNotFound($error, false);
+        self::assertStringNotContainsString('CANARY', $filteredHtml);
     }
 
     public function testIsSecureRequestDetectsForwardedProto(): void

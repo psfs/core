@@ -3,6 +3,7 @@
 namespace PSFS\base\types;
 
 use PSFS\base\config\Config;
+use PSFS\base\types\helpers\SensitiveDataHelper;
 use PSFS\base\Logger;
 use PSFS\base\Request;
 use PSFS\base\types\helpers\CompatHelper;
@@ -153,7 +154,7 @@ abstract class CurlService extends SimpleService
         Logger::log(
             $this->getUrl() . ' response: ',
             LOG_DEBUG,
-            [$this->getRawResult()],
+            ['response_bytes' => strlen((string)$this->getRawResult())],
             false,
             'curl'
         );
@@ -209,10 +210,10 @@ abstract class CurlService extends SimpleService
     protected function dumpVerboseLogs($verbose)
     {
         rewind($verbose);
-        $verboseLog = stream_get_contents($verbose);
+        $verboseLog = SensitiveDataHelper::text((string)stream_get_contents($verbose));
         Logger::log($verboseLog, LOG_DEBUG, [
             'headers' => $this->getHeaders(),
-            'options' => $this->getOptions(),
+            'option_ids' => array_keys($this->getOptions()),
             'url' => $this->getUrl(),
         ], false, 'curl');
         $this->info['verbose'] = $verboseLog;

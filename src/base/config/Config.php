@@ -3,6 +3,8 @@
 namespace PSFS\base\config;
 
 use PSFS\base\exception\ConfigException;
+use PSFS\base\types\helpers\SecurityProfileAudit;
+use PSFS\base\types\helpers\SensitiveFieldAudit;
 use PSFS\base\Logger;
 use PSFS\base\Request;
 use PSFS\base\Security;
@@ -309,6 +311,10 @@ class Config
             $instance = self::getInstance();
             $saved = $instance->repository->save($finalData);
             $instance->loadConfigData(true);
+            if ($saved) {
+                SensitiveFieldAudit::configuration($instance->dumpConfig());
+                SecurityProfileAudit::review($instance);
+            }
             if ($saved && \PSFS\base\types\helpers\AdminPasswordPolicy::expirationDays() > 0) {
                 \PSFS\base\types\helpers\AdminPasswordPolicy::initializeMissingDates();
             }
@@ -370,8 +376,10 @@ class Config
 
     public static function initialize(): void
     {
-        Config::getInstance();
+        $config = Config::getInstance();
         Logger::getInstance();
+        SensitiveFieldAudit::configuration($config->dumpConfig());
+        SecurityProfileAudit::review($config);
     }
 
     public static function clearConfigFiles(): bool
