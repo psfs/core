@@ -14,7 +14,7 @@ if (!function_exists('pre')) {
     function pre(mixed $var, bool $die = false): void
     {
         $html = '<pre style="padding:10px;margin:0;display:block;background: #EEE; box-shadow: inset 0 0 3px 3px #DDD; color: #666; text-shadow: 1px 1px 1px #CCC;border-radius: 5px;">';
-        $html .= is_null($var) ? '<b>NULL</b>' : htmlspecialchars(print_r(SensitiveDataHelper::redact($var), true), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $html .= is_null($var) ? '<b>NULL</b>' : htmlspecialchars((string)print_r(SensitiveDataHelper::redact($var), true), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $html .= '</pre>';
         echo $html;
         if ($die) {

@@ -7,6 +7,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use PSFS\base\config\Config;
 use PSFS\base\dto\JsonResponse;
+use PSFS\base\dto\ProfilingJsonResponse;
 use PSFS\base\Logger;
 use PSFS\base\Request;
 use PSFS\base\types\CustomApi;
@@ -87,11 +88,26 @@ final class SensitiveDiagnosticsTest extends TestCase
         Logger::getInstance()->addLog('url: https://u:CANARY@example.test/?pwd=CANARY', Level::Warning, [
             'Authorization' => 'Basic CANARY', 'safe' => 'retained',
         ], true, 'security');
+        Logger::getInstance()->addLog(new \RuntimeException('event-43 token=CANARY'), Level::Error);
         $records = $this->records();
+        self::assertStringContainsString('event-43', $records);
         self::assertStringContainsString('event-42', $records);
         self::assertStringContainsString('retained', $records);
         self::assertStringContainsString('view=table', $records);
         self::assertStringNotContainsString('CANARY', $records);
+    }
+
+    public function testProfilePreservesListEntriesAndRedactsMapKeys(): void
+    {
+        $response = new ProfilingJsonResponse();
+        $response->setProfile([]);
+        self::assertSame([], $response->profiling);
+        $response->setProfile(array_fill(0, 2050, ['token' => 'CANARY']));
+        self::assertSame(array_fill(0, 2050, ['token' => '***']), $response->profiling);
+        $response->setProfile([0 => 'first', 'password' => 'CANARY', 2 => 'last']);
+        self::assertSame([0 => 'first', 'password' => '***', 2 => 'last'], $response->profiling);
+        $response->setProfile([2 => 'first', 0 => 'last']);
+        self::assertSame([2 => 'first', 0 => 'last'], $response->profiling);
     }
 
     public function testProfilingOnlyChangesDiagnosticCopies(): void

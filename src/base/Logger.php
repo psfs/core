@@ -176,7 +176,7 @@ class Logger
     }
 
     /**
-     * @param string $msg
+     * @param string|\Throwable $msg
      * @param \Monolog\Level $type
      * @param array $context
      * @param boolean $force
