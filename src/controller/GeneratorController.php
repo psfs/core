@@ -2,6 +2,7 @@
 
 namespace PSFS\controller;
 
+use PSFS\base\types\helpers\SensitiveDataHelper;
 use Exception;
 use PSFS\base\config\ConfigForm;
 use PSFS\base\config\ModuleForm;
@@ -67,7 +68,7 @@ class GeneratorController extends Admin
                 Security::getInstance()->setFlash("callback_route", $this->getRoute("admin-module", true));
             } catch (\Throwable $e) {
                 Logger::log($e->getMessage() . " [" . $e->getFile() . ":" . $e->getLine() . "]");
-                Security::getInstance()->setFlash("callback_message", htmlentities($e->getMessage()));
+                Security::getInstance()->setFlash("callback_message", htmlentities(SensitiveDataHelper::text($e->getMessage())));
             }
         }
         return $this->render("modules.html.twig", array(

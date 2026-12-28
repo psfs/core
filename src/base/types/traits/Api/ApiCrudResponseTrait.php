@@ -2,7 +2,7 @@
 
 namespace PSFS\base\types\traits\Api;
 
-use Exception;
+use PSFS\base\types\helpers\SensitiveDataHelper;
 use PSFS\base\Logger;
 
 trait ApiCrudResponseTrait
@@ -10,7 +10,7 @@ trait ApiCrudResponseTrait
     protected function buildMutationErrorMessage(string $publicPrefix, \Throwable $e, bool $debug): string
     {
         if ($debug) {
-            return t($publicPrefix) . '<br>' . $e->getMessage();
+            return t($publicPrefix) . '<br>' . SensitiveDataHelper::text($e->getMessage());
         }
         return t($publicPrefix) . '<br>' . $e->getCode();
     }

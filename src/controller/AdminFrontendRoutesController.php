@@ -2,6 +2,7 @@
 
 namespace PSFS\controller;
 
+use PSFS\base\types\helpers\SensitiveDataHelper;
 use Exception;
 use PSFS\base\Logger;
 use PSFS\base\Router;
@@ -53,7 +54,7 @@ class AdminFrontendRoutesController extends Admin
 
             return $this->json(AdminApiResponse::failure(
                 t('Something went wrong, check the logs'),
-                ['routes' => [$exception->getMessage()]]
+                ['routes' => [SensitiveDataHelper::text($exception->getMessage())]]
             ), 500);
         } finally {
             RuntimeLimits::restore($limits);

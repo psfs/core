@@ -2,6 +2,7 @@
 
 namespace PSFS\base\command\console;
 
+use PSFS\base\types\helpers\SensitiveDataHelper;
 use PSFS\base\Router;
 use PSFS\services\migration\MigrationExecutionResult;
 use Symfony\Component\Console\Command\Command;
@@ -78,11 +79,11 @@ abstract class AbstractModuleCommand extends Command
         }
         try {
             $result = $this->runModule($module, $base, $input);
-            $output->writeln($result->getOutput());
+            $output->writeln(SensitiveDataHelper::text($result->getOutput()));
             return $result->isSuccess() ? null : sprintf('%s (%s)', $module, $result->getEngine());
         } catch (\Throwable $exception) {
-            $output->writeln('<error>' . $exception->getMessage() . '</error>');
-            return sprintf('%s (%s)', $module, $exception->getMessage());
+            $output->writeln('<error>' . SensitiveDataHelper::text($exception->getMessage()) . '</error>');
+            return sprintf('%s (%s)', $module, SensitiveDataHelper::text($exception->getMessage()));
         }
     }
 

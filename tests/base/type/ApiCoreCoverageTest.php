@@ -1147,13 +1147,14 @@ final class ApiCoreCoverageTest extends TestCase
 
         $api = new ApiCoverageDouble();
         $api->setModelForTests(new ApiCoverageActiveRecord());
-        $api->postException = new \RuntimeException('failure detail', 321);
+        $api->postException = new \RuntimeException('failure detail password=CANARY', 321);
 
         $json = $api->post();
         $payload = json_decode($json, true);
 
         $this->assertFalse((bool)$payload['success']);
         $this->assertStringContainsString('failure detail', (string)$payload['message']);
+        self::assertStringNotContainsString('CANARY', $json);
     }
 
     public function testPostReturnsSavedModelWhenSuccessful(): void

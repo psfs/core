@@ -15,6 +15,8 @@ use PSFS\base\types\helpers\GeneratorHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\LogHelper;
+use PSFS\base\types\helpers\SensitiveDataHelper;
+use PSFS\base\types\helpers\SensitiveFieldAudit;
 use PSFS\base\types\helpers\SlackHelper;
 use PSFS\base\types\helpers\SyslogHandlerFactory;
 use PSFS\base\types\traits\SingletonTrait;
@@ -97,6 +99,7 @@ class Logger
         $this->pushSyslogHandler();
         $this->uuid = new UidProcessor();
         $this->logger->pushProcessor($this->uuid);
+        $this->logger->pushProcessor(SensitiveDataHelper::record(...));
     }
 
     /**
@@ -190,8 +193,8 @@ class Logger
         $this->rotateDailyFile();
         return $this->logger->addRecord(
             $type,
-            $msg,
-            LogHelper::addMinimalContext($context)
+            $msg instanceof \Throwable ? $msg->getMessage() : $msg,
+            $channel === SensitiveFieldAudit::CHANNEL ? $context : LogHelper::addMinimalContext($context)
         );
     }
 

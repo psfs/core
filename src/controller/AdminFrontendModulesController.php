@@ -2,6 +2,7 @@
 
 namespace PSFS\controller;
 
+use PSFS\base\types\helpers\SensitiveDataHelper;
 use Exception;
 use PSFS\base\admin\AdminApiResponse;
 use PSFS\base\admin\AdminFrontendCsrf;
@@ -71,7 +72,7 @@ class AdminFrontendModulesController extends Admin
             GeneratorHelper::checkCustomNamespaceApi($apiClass);
             $this->generateModule($module, $type, $apiClass);
         } catch (\Throwable $exception) {
-            return $this->json(AdminApiResponse::failure($exception->getMessage()), 422);
+            return $this->json(AdminApiResponse::failure(SensitiveDataHelper::text($exception->getMessage())), 422);
         }
 
         return $this->json(AdminApiResponse::success([

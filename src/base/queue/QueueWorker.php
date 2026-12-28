@@ -2,6 +2,7 @@
 
 namespace PSFS\base\queue;
 
+use PSFS\base\types\helpers\SensitiveDataHelper;
 use PSFS\base\Logger;
 use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\Inspector;
@@ -58,7 +59,7 @@ class QueueWorker
                 'queue' => $queueName,
                 'code' => $message['code'] ?? null,
             ]);
-            $output?->writeln(sprintf('<error>[queue] failed job %s on %s: %s</error>', $message['code'] ?? 'unknown', $queueName, $exception->getMessage()));
+            $output?->writeln(sprintf('<error>[queue] failed job %s on %s: %s</error>', $message['code'] ?? 'unknown', $queueName, SensitiveDataHelper::text($exception->getMessage())));
             return false;
         }
         $output?->writeln(sprintf('[queue] processed job %s on %s', $message['code'] ?? 'unknown', $queueName));

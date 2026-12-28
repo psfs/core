@@ -7,6 +7,7 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
 use Propel\Runtime\Map\TableMap;
 use PSFS\base\config\Config;
+use PSFS\base\types\helpers\SensitiveFieldAudit;
 use PSFS\base\Logger;
 use PSFS\base\Request;
 use PSFS\base\types\Api;
@@ -60,6 +61,7 @@ trait MutationRequestHydrationTrait
         $request = Request::getInstance();
         $this->query = array_merge($this->query, $request->getQueryParams());
         $this->data = array_merge($this->data, $request->getRawData());
+        SensitiveFieldAudit::input($this->query, $this->data);
     }
 
     protected function extractApiLang()

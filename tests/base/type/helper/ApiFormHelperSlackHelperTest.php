@@ -60,7 +60,8 @@ class ApiFormHelperSlackHelperTest extends TestCase
         ], []);
         Config::getInstance()->loadConfigData(true);
 
-        $_REQUEST = ['password' => 'secret-value'];
+        $_SERVER['REQUEST_URI'] = '/admin?token=CANARY';
+        $_REQUEST = ['password' => 'CANARY'];
         Request::dropInstance();
         Request::getInstance()->init();
 
@@ -79,6 +80,15 @@ class ApiFormHelperSlackHelperTest extends TestCase
         $this->assertStringContainsString('/tmp/file.php [77]', (string)($attachment['text'] ?? ''));
         $this->assertNotEmpty($attachment['fields'][2]['value'] ?? null);
         $this->assertNotEmpty($attachment['fields'][3]['value'] ?? null);
+
+        $helper->trace('Boom Bearer CANARY', 'file?api_key=CANARY', 77, [
+            'headers' => ['Authorization: Basic CANARY'],
+            'error' => new \Exception('password=CANARY'),
+        ]);
+        $outgoing = json_encode($helper->getParams(), JSON_THROW_ON_ERROR);
+        self::assertStringContainsString('Boom', $outgoing);
+        self::assertStringContainsString('***', $outgoing);
+        self::assertStringNotContainsString('CANARY', $outgoing);
     }
 }
 
