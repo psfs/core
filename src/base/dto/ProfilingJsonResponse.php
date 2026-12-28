@@ -10,10 +10,16 @@ class ProfilingJsonResponse extends JsonResponse
 
     public function setProfile(array $profiling)
     {
+        // A map must be redacted as a whole because its keys can identify secrets.
+        $expected = 0;
+        foreach ($profiling as $key => $_) {
+            if ($key !== $expected++) {
+                $this->profiling = SensitiveDataHelper::redact($profiling);
+                return;
+            }
+        }
         // Preserve the Inspector entry count independently of the per-context redaction budget.
-        $this->profiling = array_is_list($profiling)
-            ? array_map(SensitiveDataHelper::redact(...), $profiling)
-            : SensitiveDataHelper::redact($profiling);
+        $this->profiling = array_map(SensitiveDataHelper::redact(...), $profiling);
     }
 
     /**

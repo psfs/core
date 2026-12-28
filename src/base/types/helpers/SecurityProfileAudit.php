@@ -44,7 +44,10 @@ final class SecurityProfileAudit
         }
     }
 
-    /** @return list<string> */
+    /**
+     * @return string[]
+     * @phpstan-return list<string>
+     */
     private static function findings(Config $config): array
     {
         // Mirror the consumers' PHP casts and null defaults. Only compatibility switches use environment overrides.
@@ -65,7 +68,10 @@ final class SecurityProfileAudit
         return array_merge(array_keys(array_filter($checks)), self::cors($config->get('cors.enabled')));
     }
 
-    /** @return list<string> */
+    /**
+     * @return string[]
+     * @phpstan-return list<string>
+     */
     private static function cors(mixed $origins): array
     {
         // RequestHelper treats arrays as literal origins and only the exact string '*' as the global wildcard.

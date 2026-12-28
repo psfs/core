@@ -60,9 +60,11 @@ class SensitiveDataHelperTest extends TestCase
     public function testDebugHelperAndTraceExcludeSecrets(): void
     {
         ob_start();
-        pre(['secret' => 'CANARY', 'public' => 'visible']);
+        pre(['secret' => 'CANARY', 'public' => '<visible>']);
+        pre(null);
         $output = ob_get_clean();
-        self::assertStringContainsString('visible', $output);
+        self::assertStringContainsString('&lt;visible&gt;', $output);
+        self::assertStringContainsString('<b>NULL</b>', $output);
         self::assertStringNotContainsString('CANARY', $output);
         $error = (static fn(string $arg) => new \RuntimeException('token=CANARY'))('CANARY');
         self::assertStringNotContainsString('CANARY', SensitiveDataHelper::trace($error));
