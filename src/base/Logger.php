@@ -15,6 +15,7 @@ use PSFS\base\types\helpers\GeneratorHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\LogHelper;
+use PSFS\base\types\helpers\SecurityProfileAudit;
 use PSFS\base\types\helpers\SensitiveDataHelper;
 use PSFS\base\types\helpers\SensitiveFieldAudit;
 use PSFS\base\types\helpers\SlackHelper;
@@ -194,7 +195,9 @@ class Logger
         return $this->logger->addRecord(
             $type,
             $msg instanceof \Throwable ? $msg->getMessage() : $msg,
-            $channel === SensitiveFieldAudit::CHANNEL ? $context : LogHelper::addMinimalContext($context)
+            in_array($channel, [SensitiveFieldAudit::CHANNEL, SecurityProfileAudit::CHANNEL], true)
+                ? $context
+                : LogHelper::addMinimalContext($context)
         );
     }
 

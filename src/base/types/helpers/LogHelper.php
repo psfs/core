@@ -17,6 +17,7 @@ class LogHelper
         self::CHANNEL_DEPRECATION => 'ERROR',
         self::CHANNEL_SECURITY => 'WARNING',
         SensitiveFieldAudit::CHANNEL => 'NOTICE',
+        SecurityProfileAudit::CHANNEL => 'WARNING',
     ];
     public const DEFAULT_DEPRECATION_MODE = 'once';
     private const DEPRECATION_OFF = 'off';

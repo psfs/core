@@ -24,6 +24,36 @@ PSFS treats request headers, cookies, query parameters, bodies, uploads and exte
 
 The full list lives in the [security policy](../../SECURITY.md#required-security-properties).
 
+## Security profiles (4.1)
+
+**Production is report-only in 4.1. It does not enforce restrictions.** Select the profile in the PHP process environment. Core reads `PSFS_SECURITY_PROFILE` directly and trims surrounding whitespace. Use the lowercase names below. A configuration file entry or request parameter cannot select a profile.
+
+| Environment | Result |
+|---|---|
+| Unset, empty, unrecognized or `legacy` | Existing behaviour, no profile warnings |
+| `PSFS_SECURITY_PROFILE=audit` | Report settings to review |
+| `PSFS_SECURITY_PROFILE=production` | Same checks and output as audit |
+
+Apply the environment to the PHP service and reload persistent workers through the normal release procedure. To roll back, remove the variable or set `PSFS_SECURITY_PROFILE=legacy` and reload the affected workers. There is no migration. The separate `PSFS_SECURITY_AUDIT_FIELDS` switch and always-on diagnostic redaction are independent of this choice.
+
+Look for **Review production settings (report only)** at WARNING on the `security.profile` channel. The channel threshold can be adjusted with `PSFS_LOG_LEVEL_SECURITY_PROFILE` or `log.level.security.profile`. Each event contains a list of fixed check identifiers in `checks`. No setting values, origin lists, request URI or incoming tracking header are attached. Normal logger metadata and configured stream/Syslog destinations apply. This path does not forward the warning to Slack or Inspector.
+
+| Check | What to review |
+|---|---|
+| `public_debug_headers` | Response diagnostics can run when debug or profiling is active. The response helper defaults missing or null debug to enabled. |
+| `api_error_details` | Generic API mutation errors can include exception details when debug is truthy. Missing debug does not enable these details. |
+| `public_profiling` | Check whether JSON and template consumers should receive profiling data. |
+| `php_display_errors` | PHP can display errors at the time checked. Bootstrap can precede the dispatcher's existing attempt to disable display. This is not evidence that an error reached a client. |
+| `cors_any_origin`, `cors_any_origin_credentials` | Review the global wildcard and the optional credentials compatibility switch. Prefer explicit origins where possible. |
+| `cors_review_regex`, `cors_review_pattern` | Review regex or wildcard list rules manually. The audit does not execute patterns or assume they match all origins. Arrays use literal origin matching. |
+| `api_unconfigured_access`, `api_query_credentials`, `api_unbounded_lists` | Review the compatibility switches for missing API secrets, query tokens and unbounded pagination. |
+| `login_throttle_disabled` | Check the administrative login throttle switch. |
+| `tls_peer_verification`, `tls_host_verification` | Check the configured cURL peer and host verification defaults. Individual service options are outside this review. |
+
+Checks run at configuration initialization, after successful configuration saves and during dispatcher initialization, including refreshed worker configurations. Only newly observed findings are grouped into a warning per configuration instance. A resolved finding can recur. A new instance, including a new PHP request without worker reuse, starts a fresh review. The in-memory tracker keeps only fixed identifiers and allows old configurations to be released.
+
+Checks follow Core's existing type conversions and compatibility flag overrides. They do not inspect external infrastructure or prove that a route is reachable. No warning can also mean the channel is filtered or unavailable. The review does not change debug, error handling, profiling, caching, Twig, CORS, API responses, authentication or cookies.
+
 ## Diagnostic redaction and field audit
 
 Core filters diagnostic copies for every role, including administrators. This is always active. It covers the Core logger and direct `addLog()`, its stream and remote Syslog outputs, direct Slack notifications, Inspector checkpoints, profiling JSON, Core error views and `pre()`. The filter runs after HTTP log context is added. Direct Syslog socket records also pass through it.
