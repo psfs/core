@@ -312,10 +312,15 @@ class RequestResponseSecurityContractTest extends TestCase
         $jsonPayload = json_decode((string)$jsonResponse, true);
         $this->assertIsArray($jsonPayload);
         $this->assertFalse($jsonPayload['success'] ?? true);
-        $this->assertEquals('Missing Json', $jsonPayload['message'] ?? null);
+        $production = trim((string)getenv('PSFS_SECURITY_PROFILE')) === 'production';
+        $this->assertEquals($production ? t('Page not found') : 'Missing Json', $jsonPayload['message'] ?? null);
         $error = new \Exception('Missing resource?api_key=CANARY', 404);
         $filtered = (string)ResponseHelper::httpNotFound($error, true);
-        self::assertStringContainsString('api_key=***', $filtered);
+        if ($production) {
+            self::assertSame(t('Page not found'), json_decode($filtered, true)['message']);
+        } else {
+            self::assertStringContainsString('api_key=***', $filtered);
+        }
         self::assertStringNotContainsString('CANARY', $filtered);
 
         $request->setServer([

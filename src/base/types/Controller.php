@@ -2,6 +2,7 @@
 
 namespace PSFS\base\types;
 
+use PSFS\base\types\helpers\SecurityProfile;
 use PSFS\base\config\Config;
 use PSFS\base\Singleton;
 use PSFS\base\Template;
@@ -105,7 +106,7 @@ abstract class Controller extends Singleton implements ControllerInterface
     private function buildTemplateVars(array $vars, bool $includeProfiling): array
     {
         $vars['__menu__'] = $this->getMenu();
-        if ($includeProfiling && Config::getParam('profiling.enable')) {
+        if ($includeProfiling && SecurityProfile::allowsPublicDiagnostics() && Config::getParam('profiling.enable')) {
             $vars['__profiling__'] = Inspector::getStats();
         }
 

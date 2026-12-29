@@ -53,10 +53,11 @@ final class SecurityProfileAudit
         // Mirror the consumers' PHP casts and null defaults. Only compatibility switches use environment overrides.
         $debug = $config->get('debug');
         $profiling = (bool)$config->get('profiling.enable');
+        $public = SecurityProfile::allowsPublicDiagnostics();
         $checks = [
-            'public_debug_headers' => ($debug ?? true) || $profiling,
-            'api_error_details' => (bool)$debug,
-            'public_profiling' => $profiling,
+            'public_debug_headers' => $public && (($debug ?? true) || $profiling),
+            'api_error_details' => $public && (bool)$debug,
+            'public_profiling' => $public && $profiling,
             'php_display_errors' => in_array(strtolower((string)ini_get('display_errors')), ['1', 'on', 'yes', 'true', 'stdout'], true),
             'api_unconfigured_access' => CompatHelper::flag('api.auth.allow_unconfigured'),
             'api_query_credentials' => (bool)$config->get('api.query_token.compat'),

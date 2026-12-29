@@ -60,7 +60,7 @@ class JsonTraitTest extends TestCase
 
         $decoded = json_decode($result, true, 512, JSON_THROW_ON_ERROR);
         $this->assertArrayHasKey('data', $decoded);
-        $this->assertArrayHasKey('profiling', $decoded);
+        $this->assertSame(trim((string)getenv('PSFS_SECURITY_PROFILE')) !== 'production', array_key_exists('profiling', $decoded));
     }
 
     public function testJsonThatCannotBeEncodedIsLoggedAndStillAnswers(): void

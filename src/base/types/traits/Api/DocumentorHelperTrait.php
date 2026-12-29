@@ -2,7 +2,7 @@
 
 namespace PSFS\base\types\traits\Api;
 
-use PSFS\base\types\helpers\SensitiveDataHelper;
+use PSFS\base\types\helpers\SecurityProfile;
 use Exception;
 use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
 use Propel\Runtime\Map\ColumnMap;
@@ -186,7 +186,7 @@ trait DocumentorHelperTrait
                         ];
                     }
                 } catch (\Throwable $e) {
-                    $modules[] = SensitiveDataHelper::text($e->getMessage());
+                    $modules[] = SecurityProfile::errorMessage($e);
                 }
             }
         }

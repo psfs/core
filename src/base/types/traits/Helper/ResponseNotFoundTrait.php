@@ -2,6 +2,7 @@
 
 namespace PSFS\base\types\traits\Helper;
 
+use PSFS\base\types\helpers\SecurityProfile;
 use PSFS\base\types\helpers\SensitiveDataHelper;
 use Exception;
 use PSFS\base\Request;
@@ -31,8 +32,9 @@ trait ResponseNotFoundTrait
             Logger::log('Not found page thrown without previous exception', LOG_INFO);
             $exception = new Exception(t('Page not found'), 404);
         }
-        $message = SensitiveDataHelper::text($exception->getMessage());
-        $template = Template::getInstance()->setStatus($exception->getCode());
+        $message = SecurityProfile::errorMessage($exception);
+        $status = SecurityProfile::errorStatus($exception);
+        $template = Template::getInstance()->setStatus($status);
         if (self::shouldReturnJsonNotFound($isJson)) {
             $response = new JsonResponse(null, false, 0, 0, $message);
             return $template->output(json_encode($response), 'application/json');
@@ -42,9 +44,12 @@ trait ResponseNotFoundTrait
         if (null !== $notFoundRoute) {
             Request::getInstance()->redirect(Router::getInstance()->getRoute($notFoundRoute, true));
         } else {
+            $diagnostics = SecurityProfile::allowsPublicDiagnostics();
             return $template->render('error.html.twig', array(
-                'exception' => new Exception($message, (int)$exception->getCode()),
-                'trace' => SensitiveDataHelper::trace($exception),
+                'exception' => $diagnostics
+                    ? new Exception($message, (int)$status)
+                    : ['getMessage' => $message, 'getCode' => (int)$status],
+                'trace' => $diagnostics ? SensitiveDataHelper::trace($exception) : '',
                 'error_page' => true,
             ));
         }

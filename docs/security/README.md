@@ -24,17 +24,27 @@ PSFS treats request headers, cookies, query parameters, bodies, uploads and exte
 
 The full list lives in the [security policy](../../SECURITY.md#required-security-properties).
 
-## Security profiles (4.1)
+## Security profiles (4.2)
 
-**Production is report-only in 4.1. It does not enforce restrictions.** Select the profile in the PHP process environment. Core reads `PSFS_SECURITY_PROFILE` directly and trims surrounding whitespace. Use the lowercase names below. A configuration file entry or request parameter cannot select a profile.
+**Upgrade notice for 4.1 deployments using `production`** — Core now suppresses public diagnostics automatically. Choose `audit` before upgrading to keep the previous reporting behaviour while checking clients. Select the profile in the PHP process environment. Core reads `PSFS_SECURITY_PROFILE` directly and trims surrounding whitespace. Use the lowercase names below. A configuration file entry or request parameter cannot select a profile.
 
 | Environment | Result |
 |---|---|
 | Unset, empty, unrecognized or `legacy` | Existing behaviour, no profile warnings |
 | `PSFS_SECURITY_PROFILE=audit` | Report settings to review |
-| `PSFS_SECURITY_PROFILE=production` | Same checks and output as audit |
+| `PSFS_SECURITY_PROFILE=production` | Suppress Core diagnostics in HTTP responses and report remaining configuration concerns |
 
 Apply the environment to the PHP service and reload persistent workers through the normal release procedure. To roll back, remove the variable or set `PSFS_SECURITY_PROFILE=legacy` and reload the affected workers. There is no migration. The separate `PSFS_SECURITY_AUDIT_FIELDS` switch and always-on diagnostic redaction are independent of this choice.
+
+### Production output
+
+Core omits its `X-PSFS-DEBUG-*` headers, template variables `__DEBUG__` and `__profiling__`, Inspector JSON additions, exception traces and web `pre()` output. JSON lists remain lists. A client reading the generated `profiling` field must tolerate its absence. Application fields with these names remain intact. Plain CLI debugging remains available. Swoole requests follow web policy.
+
+Core keeps public response data, validation messages, module input errors and redacted 4xx `ApiException` messages. Treat those API messages as public. Never put SQL or internal paths in them. Unexpected exceptions use a public fallback and mutation failures retain the operation message. Valid HTTP status codes and the existing zero fallback are preserved. An invalid nonzero exception code such as SQLSTATE 23000 becomes HTTP 500 in production. Internal debug settings, Inspector collection, filtered logging, Twig options, caches, CORS, authentication and cookies are unchanged.
+
+Set PHP `display_errors=Off` in the web service as well. Core attempts to disable it after Composer loads in production web bootstrap. Startup errors, application output, custom error handlers, proxies and previously cached responses are outside this policy. Invalidate old diagnostic responses at each cache layer when switching profiles. Test a list, a DTO, HTML and a failing request before rollout. To restore 4.1 reporting without output restrictions, switch to `audit` and reload workers.
+
+### Configuration review
 
 Look for **Review production settings (report only)** at WARNING on the `security.profile` channel. The channel threshold can be adjusted with `PSFS_LOG_LEVEL_SECURITY_PROFILE` or `log.level.security.profile`. Each event contains a list of fixed check identifiers in `checks`. No setting values, origin lists, request URI or incoming tracking header are attached. Normal logger metadata and configured stream/Syslog destinations apply. This path does not forward the warning to Slack or Inspector.
 
@@ -52,7 +62,7 @@ Look for **Review production settings (report only)** at WARNING on the `securit
 
 Checks run at configuration initialization, after successful configuration saves and during dispatcher initialization, including refreshed worker configurations. Only newly observed findings are grouped into a warning per configuration instance. A resolved finding can recur. A new instance, including a new PHP request without worker reuse, starts a fresh review. The in-memory tracker keeps only fixed identifiers and allows old configurations to be released.
 
-Checks follow Core's existing type conversions and compatibility flag overrides. They do not inspect external infrastructure or prove that a route is reachable. No warning can also mean the channel is filtered or unavailable. The review does not change debug, error handling, profiling, caching, Twig, CORS, API responses, authentication or cookies.
+Checks follow Core's existing type conversions and compatibility flag overrides. They do not inspect external infrastructure or prove that a route is reachable. No warning can also mean the channel is filtered or unavailable. The review itself is observational. Production omits the first three public diagnostic warnings because Core blocks those outputs. The PHP setting and remaining checks are evaluated independently.
 
 ## Diagnostic redaction and field audit
 

@@ -2,6 +2,7 @@
 
 namespace PSFS\base\types\traits;
 
+use PSFS\base\types\helpers\SecurityProfile;
 use PSFS\base\config\Config;
 use PSFS\base\dto\JsonResponse;
 use PSFS\base\dto\ProfilingJsonResponse;
@@ -28,7 +29,7 @@ trait JsonTrait
      */
     public function json($response, $statusCode = 200)
     {
-        if (Config::getParam('profiling.enable')) {
+        if (SecurityProfile::allowsPublicDiagnostics() && Config::getParam('profiling.enable')) {
             if (is_array($response)) {
                 $response['profiling'] = Inspector::getStats();
             } elseif ($response instanceof JsonResponse) {

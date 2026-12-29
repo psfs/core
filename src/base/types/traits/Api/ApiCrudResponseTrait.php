@@ -2,6 +2,7 @@
 
 namespace PSFS\base\types\traits\Api;
 
+use PSFS\base\types\helpers\SecurityProfile;
 use PSFS\base\types\helpers\SensitiveDataHelper;
 use PSFS\base\Logger;
 
@@ -9,6 +10,11 @@ trait ApiCrudResponseTrait
 {
     protected function buildMutationErrorMessage(string $publicPrefix, \Throwable $e, bool $debug): string
     {
+        if (!SecurityProfile::allowsPublicDiagnostics()) {
+            return $debug && SecurityProfile::isPublicApiError($e)
+                ? t($publicPrefix) . '<br>' . SecurityProfile::errorMessage($e)
+                : t($publicPrefix);
+        }
         if ($debug) {
             return t($publicPrefix) . '<br>' . SensitiveDataHelper::text($e->getMessage());
         }

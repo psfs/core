@@ -1140,6 +1140,17 @@ final class ApiCoreCoverageTest extends TestCase
         $this->assertSame([], $query->selected);
     }
 
+    private function assertMutationMessage(string $detail, string $message, string $action): void
+    {
+        if (trim((string)getenv('PSFS_SECURITY_PROFILE')) === 'production') {
+            $prefix = $action === 'saving' ? 'An error occurred while saving the item: '
+                : 'An error occurred while updating the item, please check logs: ';
+            self::assertSame(t($prefix), $message);
+        } else {
+            self::assertStringContainsString($detail, $message);
+        }
+    }
+
     public function testPostReturnsDebugMessageWhenDebugEnabled(): void
     {
         Config::save(array_merge($this->configBackup, ['debug' => true]), []);
@@ -1153,7 +1164,7 @@ final class ApiCoreCoverageTest extends TestCase
         $payload = json_decode($json, true);
 
         $this->assertFalse((bool)$payload['success']);
-        $this->assertStringContainsString('failure detail', (string)$payload['message']);
+        $this->assertMutationMessage('failure detail', (string)$payload['message'], 'saving');
         self::assertStringNotContainsString('CANARY', $json);
     }
 
@@ -1185,7 +1196,7 @@ final class ApiCoreCoverageTest extends TestCase
         $payload = json_decode($json, true);
 
         $this->assertFalse((bool)$payload['success']);
-        $this->assertStringContainsString('654', (string)$payload['message']);
+        $this->assertMutationMessage('654', (string)$payload['message'], 'saving');
     }
 
     public function testPostReturnsErrorMessageWhenSaveReturnsFalse(): void
@@ -1700,7 +1711,7 @@ final class ApiCoreCoverageTest extends TestCase
         $payload = json_decode($json, true);
 
         $this->assertFalse((bool)$payload['success']);
-        $this->assertStringContainsString('put exploded', (string)$payload['message']);
+        $this->assertMutationMessage('put exploded', (string)$payload['message'], 'updating');
     }
 
     public function testPostExceptionBranchIncludesPreviousContext(): void
@@ -1720,7 +1731,7 @@ final class ApiCoreCoverageTest extends TestCase
         $payload = json_decode($json, true);
 
         $this->assertFalse((bool)$payload['success']);
-        $this->assertStringContainsString('90', (string)$payload['message']);
+        $this->assertMutationMessage('90', (string)$payload['message'], 'saving');
     }
 
     public function testDeleteExceptionBranchHandlesPreviousException(): void
