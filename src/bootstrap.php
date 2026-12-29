@@ -14,6 +14,7 @@
 // 1. Runtime metrics (optional)
 // -----------------------------------------------------------------------------
 
+use PSFS\base\types\helpers\SecurityProfile;
 use Symfony\Component\Finder\Finder;
 
 defined('PSFS_START_TS') or define('PSFS_START_TS', microtime(true));
@@ -85,6 +86,10 @@ if ($runningAsVendor) {
         );
     }
     require_once $standaloneAutoload;
+}
+
+if (!SecurityProfile::allowsDebugOutput()) {
+    ini_set('display_errors', '0');
 }
 
 // -----------------------------------------------------------------------------

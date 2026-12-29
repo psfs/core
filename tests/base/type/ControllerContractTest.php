@@ -102,7 +102,7 @@ class ControllerContractTest extends TestCase
             ->with(
                 '@ROOT/dashboard.twig',
                 $this->callback(function (array $vars): bool {
-                    $this->assertArrayHasKey('__profiling__', $vars);
+                    $this->assertSame(trim((string)getenv('PSFS_SECURITY_PROFILE')) !== 'production', array_key_exists('__profiling__', $vars));
                     return true;
                 }),
                 []

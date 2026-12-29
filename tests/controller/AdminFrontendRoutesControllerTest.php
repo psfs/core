@@ -155,7 +155,10 @@ class AdminFrontendRoutesControllerTest extends TestCase
 
         self::assertSame(500, $controller->statusCode);
         self::assertFalse($response['ok']);
-        self::assertSame('route rebuild failed', $response['errors']['routes'][0]);
+        $expected = trim((string)getenv('PSFS_SECURITY_PROFILE')) === 'production'
+            ? t('Something went wrong, check the logs')
+            : 'route rebuild failed';
+        self::assertSame($expected, $response['errors']['routes'][0]);
     }
 
     private function injectRouter(Router $router): void

@@ -2,7 +2,7 @@
 
 namespace PSFS\controller;
 
-use PSFS\base\types\helpers\SensitiveDataHelper;
+use PSFS\base\types\helpers\SecurityProfile;
 use Exception;
 use PSFS\base\config\ConfigForm;
 use PSFS\base\config\ModuleForm;
@@ -57,9 +57,11 @@ class GeneratorController extends Admin
             $module = strtoupper((string)$form->getFieldValue("module"));
             $type = preg_replace('/normal/i', '', (string)$form->getFieldValue("controllerType"));
             $apiClass = (string)$form->getFieldValue("api");
+            $validating = true;
             try {
                 $module = GeneratorHelper::normalizeModuleName($module);
                 GeneratorHelper::checkCustomNamespaceApi($apiClass);
+                $validating = false;
                 $this->gen->createStructureModule($module, false, $type, $apiClass);
                 Security::getInstance()->setFlash(
                     "callback_message",
@@ -68,7 +70,7 @@ class GeneratorController extends Admin
                 Security::getInstance()->setFlash("callback_route", $this->getRoute("admin-module", true));
             } catch (\Throwable $e) {
                 Logger::log($e->getMessage() . " [" . $e->getFile() . ":" . $e->getLine() . "]");
-                Security::getInstance()->setFlash("callback_message", htmlentities(SensitiveDataHelper::text($e->getMessage())));
+                Security::getInstance()->setFlash("callback_message", htmlentities(SecurityProfile::errorMessage($e, $validating)));
             }
         }
         return $this->render("modules.html.twig", array(

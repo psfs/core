@@ -9,7 +9,14 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use PSFS\base\config\Config;
 use PSFS\base\config\FileConfigRepository;
+use PSFS\base\dto\JsonResponse;
+use PSFS\base\exception\ApiException;
+use PSFS\base\exception\GeneratorException;
+use PSFS\base\exception\RouterException;
 use PSFS\base\Logger;
+use PSFS\base\runtime\RuntimeMode;
+use PSFS\base\Template;
+use PSFS\base\types\Controller;
 use PSFS\base\Request;
 use PSFS\base\SingletonRegistry;
 use PSFS\base\types\CustomApi;
@@ -94,7 +101,8 @@ final class SecurityProfileTest extends TestCase
         Config::initialize();
         self::assertSame([[
             'checks' => [
-                'public_debug_headers', 'api_error_details', 'public_profiling', 'php_display_errors',
+                ...($profile === 'audit' ? ['public_debug_headers', 'api_error_details', 'public_profiling'] : []),
+                'php_display_errors',
                 'api_unconfigured_access', 'api_query_credentials', 'login_throttle_disabled',
                 'tls_peer_verification', 'tls_host_verification', 'cors_any_origin', 'cors_any_origin_credentials',
             ],
@@ -160,7 +168,7 @@ final class SecurityProfileTest extends TestCase
         SingletonRegistry::clear();
         foreach (['first', 'second'] as $context) {
             $_SERVER[SingletonRegistry::CONTEXT_SESSION] = $context;
-            $this->configure(['debug' => true]);
+            $this->configure(['debug' => true, 'cors.enabled' => '*']);
             Config::initialize();
             SingletonRegistry::clear();
         }
@@ -169,7 +177,7 @@ final class SecurityProfileTest extends TestCase
         SingletonRegistry::clearWorker();
         gc_collect_cycles();
         self::assertNull($previous->get());
-        $this->configure(['debug' => true]);
+        $this->configure(['debug' => true, 'cors.enabled' => '*']);
         Config::initialize();
         self::assertCount(2, $this->reports());
     }
@@ -202,23 +210,110 @@ final class SecurityProfileTest extends TestCase
         }
     }
 
-    public function testProfilesPreserveApiDataErrorDetailsProfilingAndCorsHeaders(): void
+    public function testWebOutputPolicyWithWorkerReuseAndApplicationKeys(): void
+    {
+        $this->configure(['debug' => true, 'profiling.enable' => true]);
+        putenv('PSFS_SECURITY_PROFILE=production');
+        ob_start();
+        pre('cli-output');
+        self::assertStringContainsString('cli-output', ob_get_clean());
+
+        RuntimeMode::enableSwoole();
+        ResponseHelper::setTest(false);
+        $api = new ProfileResponseProbe();
+        $business = ['profiling' => 'business', '__DEBUG__' => 'data', 'trace' => 'tracking', 'sql' => 'field'];
+        foreach (['audit', 'production', 'legacy'] as $profile) {
+            putenv('PSFS_SECURITY_PROFILE=' . $profile);
+            ResponseHelper::$headers_sent = [];
+            Inspector::stats('CANARY_SQL /private/file.php');
+            $vars = ResponseHelper::setDebugHeaders([]);
+            $visible = $profile !== 'production';
+            self::assertSame($visible, isset($vars['__DEBUG__']['includes'], $vars['__DEBUG__']['trace']));
+            foreach (['ts', 'files', 'mem'] as $key) {
+                self::assertSame($visible, isset(ResponseHelper::$headers_sent['x-psfs-debug-' . $key]));
+            }
+            ob_start();
+            pre('CANARY_SQL');
+            self::assertSame($visible, str_contains(ob_get_clean(), 'CANARY_SQL'));
+            $dto = json_decode($api->json(new JsonResponse($business, true)), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame($business, $dto['data']);
+            self::assertSame($visible, isset($dto['profiling']));
+            if (!$visible) {
+                self::assertSame($business, ResponseHelper::setDebugHeaders($business));
+                self::assertSame($business, json_decode($api->json($business), true));
+                self::assertSame('[1,2]', $api->json([1, 2]));
+                self::assertSame('[]', $api->json([]));
+            }
+        }
+    }
+
+    public function testProductionProtectsExceptionsAndRetainsPublicValidation(): void
+    {
+        putenv('PSFS_SECURITY_PROFILE=production');
+        RuntimeMode::enableSwoole();
+        ResponseHelper::setTest(false);
+        // Capture the serialized body without terminating the worker.
+        Template::setTest(true);
+        foreach ([new \RuntimeException('CANARY_SQL /private/path', 500),
+            new ApiException('CANARY_SQL', 500), new RouterException('CANARY_SQL'),
+            new ApiException('CANARY_SQL')] as $error) {
+            $body = ResponseHelper::httpNotFound($error, true);
+            self::assertStringNotContainsString('CANARY_SQL', $body);
+            self::assertFalse(json_decode($body, true, 512, JSON_THROW_ON_ERROR)['success']);
+        }
+        $body = ResponseHelper::httpNotFound(new ApiException('Invalid field', 400), true);
+        self::assertSame('Invalid field', json_decode($body, true)['message']);
+        self::assertStringContainsString('400', Template::getInstance()->getStatusCode());
+        ResponseHelper::httpNotFound(new \PDOException('CANARY_SQL', 23000), true);
+        self::assertSame('HTTP/1.0 500 Internal Server Error', Template::getInstance()->getStatusCode());
+        self::assertSame(0, SecurityProfile::errorStatus(new \RuntimeException()));
+        self::assertSame(422, SecurityProfile::errorStatus(new ApiException('Invalid field', 422)));
+        self::assertSame(t('Preconditions failed'), SecurityProfile::errorMessage(new RouterException('CANARY_SQL', 412)));
+        $validation = new GeneratorException('Invalid module');
+        self::assertSame('Invalid module', SecurityProfile::errorMessage($validation, true));
+        self::assertNotSame('Invalid module', SecurityProfile::errorMessage($validation));
+    }
+
+    public function testTemplateProfilingIsOnlyInjectedOutsideProduction(): void
+    {
+        $this->configure(['debug' => true, 'profiling.enable' => true]);
+        $controller = new class extends Controller {
+            public function __construct() {}
+        };
+        $build = new \ReflectionMethod(Controller::class, 'buildTemplateVars');
+        putenv('PSFS_SECURITY_PROFILE=audit');
+        self::assertArrayHasKey('__profiling__', $build->invoke($controller, [], true));
+        putenv('PSFS_SECURITY_PROFILE=production');
+        self::assertArrayNotHasKey('__profiling__', $build->invoke($controller, [], true));
+        $vars = $build->invoke($controller, ['__profiling__' => 'owned'], true);
+        self::assertSame('owned', $vars['__profiling__']);
+    }
+
+    public function testProductionOnlySuppressesCoreDiagnostics(): void
     {
         $this->configure(['debug' => true, 'profiling.enable' => true, 'cors.enabled' => '*']);
         Request::getInstance()->setServer(['REQUEST_METHOD' => 'GET', 'HTTP_ORIGIN' => 'https://app.example.test']);
         $api = new ProfileResponseProbe();
         $baseline = null;
-        foreach (['legacy', 'audit', 'production'] as $profile) {
-            putenv('PSFS_SECURITY_PROFILE=' . $profile);
+        foreach ([null, '', 'unknown', 'legacy', 'audit', 'production', 'audit'] as $profile) {
+            putenv(null === $profile ? 'PSFS_SECURITY_PROFILE' : 'PSFS_SECURITY_PROFILE=' . $profile);
             ResponseHelper::$headers_sent = [];
             Inspector::reset();
             Config::initialize();
             RequestHelper::checkCORS();
             $response = json_decode($api->json(['token' => 'synthetic-business-value']), true, 512, JSON_THROW_ON_ERROR);
             self::assertSame('synthetic-business-value', $response['token']);
-            self::assertNotEmpty($response['profiling']);
+            self::assertTrue(Inspector::isCollecting());
             self::assertSame('https://app.example.test', ResponseHelper::$headers_sent['access-control-allow-origin']);
             self::assertArrayNotHasKey('access-control-allow-credentials', ResponseHelper::$headers_sent);
+            if ($profile === 'production') {
+                self::assertArrayNotHasKey('profiling', $response);
+                self::assertSame(t('Failed'), $api->detail());
+                self::assertNotEmpty(Inspector::getStats());
+                continue;
+            }
+            self::assertStringContainsString('test detail', $api->detail());
+            self::assertNotEmpty($response['profiling']);
             $response['profiling'] = array_column($response['profiling'], 'name');
             $snapshot = [$response, ResponseHelper::$headers_sent, $api->detail()];
             $baseline ??= $snapshot;

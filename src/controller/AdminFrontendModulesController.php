@@ -2,7 +2,7 @@
 
 namespace PSFS\controller;
 
-use PSFS\base\types\helpers\SensitiveDataHelper;
+use PSFS\base\types\helpers\SecurityProfile;
 use Exception;
 use PSFS\base\admin\AdminApiResponse;
 use PSFS\base\admin\AdminFrontendCsrf;
@@ -67,12 +67,14 @@ class AdminFrontendModulesController extends Admin
         $module = strtoupper((string) $form->getFieldValue('module'));
         $type = (string) preg_replace('/normal/i', '', (string) $form->getFieldValue('controllerType'));
         $apiClass = (string) $form->getFieldValue('api');
+        $validating = true;
         try {
             $module = GeneratorHelper::normalizeModuleName($module);
             GeneratorHelper::checkCustomNamespaceApi($apiClass);
+            $validating = false;
             $this->generateModule($module, $type, $apiClass);
         } catch (\Throwable $exception) {
-            return $this->json(AdminApiResponse::failure(SensitiveDataHelper::text($exception->getMessage())), 422);
+            return $this->json(AdminApiResponse::failure(SecurityProfile::errorMessage($exception, $validating)), 422);
         }
 
         return $this->json(AdminApiResponse::success([

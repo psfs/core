@@ -120,7 +120,11 @@ final class SensitiveDiagnosticsTest extends TestCase
         foreach ([$business, new JsonResponse($business, true)] as $input) {
             $result = json_decode($api->json($input), true, 512, JSON_THROW_ON_ERROR);
             self::assertSame($business, $result['data'] ?? array_diff_key($result, ['profiling' => true]));
-            self::assertStringContainsString('***', json_encode($result['profiling']));
+            if (trim((string)getenv('PSFS_SECURITY_PROFILE')) === 'production') {
+                self::assertArrayNotHasKey('profiling', $result);
+            } else {
+                self::assertStringContainsString('***', json_encode($result['profiling']));
+            }
             self::assertStringNotContainsString('CANARY', json_encode($result));
         }
     }
