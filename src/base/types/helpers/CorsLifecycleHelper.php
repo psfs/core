@@ -31,10 +31,18 @@ class CorsLifecycleHelper
         ResponseHelper::setHeader('Access-Control-Allow-Headers: ' . implode(', ', $allowHeaders));
     }
 
-    private static function finalizePreflight(): void
+    public static function applyProduction(): void
+    {
+        $status = CorsResponse::apply($_SERVER);
+        if ($status !== null) {
+            self::finalizePreflight($status);
+        }
+    }
+
+    private static function finalizePreflight(string $status = 'HTTP/1.1 204 No Content'): void
     {
         Logger::log('Returning OPTIONS header confirmation for CORS pre flight requests', LOG_DEBUG);
-        ResponseHelper::setStatusHeader('HTTP/1.1 204 No Content');
+        ResponseHelper::setStatusHeader($status);
         if (RuntimeMode::isLongRunningServer()) {
             throw new RequestTerminationException('CORS preflight request finalized');
         }

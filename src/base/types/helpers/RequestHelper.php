@@ -152,6 +152,10 @@ class RequestHelper
     public static function checkCORS(): void
     {
         Inspector::stats('[RequestHelper] Checking CORS', Inspector::SCOPE_DEBUG);
+        if (ProductionCors::active()) {
+            CorsLifecycleHelper::applyProduction();
+            return;
+        }
         $corsEnabled = Config::getParam('cors.enabled');
         if (null === $corsEnabled) {
             return;

@@ -5,6 +5,8 @@ namespace PSFS\runtime\swoole;
 use PSFS\base\types\helpers\ResponseCookieHelper;
 use PSFS\base\types\helpers\SecurityHeadersHelper;
 use PSFS\base\types\helpers\ResponseHeaderHelper;
+use PSFS\base\types\helpers\ProductionCors;
+use PSFS\base\types\helpers\CorsResponse;
 
 class SwooleResponseEmitter
 {
@@ -15,6 +17,11 @@ class SwooleResponseEmitter
         }
 
         $headers = SecurityHeadersHelper::forSwoole($response, $headers);
+        if (isset($headers['vary']) && ProductionCors::active()) {
+            $native = $response->header ?? $response->headers ?? [];
+            $existing = is_array($native) ? array_change_key_case($native) : [];
+            $headers['vary'] = CorsResponse::vary(array_merge((array)($existing['vary'] ?? []), (array)$headers['vary']));
+        }
         foreach ($headers as $normalizedKey => $value) {
             if ($normalizedKey === ResponseHeaderHelper::normalizeHeaderKey(ResponseHeaderHelper::HTTP_STATUS_HEADER)) {
                 continue;
@@ -49,6 +56,10 @@ class SwooleResponseEmitter
             $parsed = ResponseHeaderHelper::parseHeader($line);
             $key = $parsed['normalized_key'];
             $value = $parsed['value'];
+            if ($key === 'vary' && ProductionCors::active()) {
+                $merged[$key] = CorsResponse::vary(array_merge((array)($merged[$key] ?? []), [$value]));
+                continue;
+            }
             if (ResponseHeaderHelper::allowsMultipleValues($key)) {
                 $existing = $merged[$key] ?? [];
                 if (!is_array($existing)) {
