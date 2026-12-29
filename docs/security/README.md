@@ -40,7 +40,7 @@ Apply the environment to the PHP service and reload persistent workers through t
 
 Core omits its `X-PSFS-DEBUG-*` headers, template variables `__DEBUG__` and `__profiling__`, Inspector JSON additions, exception traces and web `pre()` output. JSON lists remain lists. A client reading the generated `profiling` field must tolerate its absence. Application fields with these names remain intact. Plain CLI debugging remains available. Swoole requests follow web policy.
 
-Core keeps public response data, validation messages, module input errors and redacted 4xx `ApiException` messages. Treat those API messages as public. Never put SQL or internal paths in them. Unexpected exceptions use a public fallback and mutation failures retain the operation message. Valid HTTP status codes and the existing zero fallback are preserved. An invalid nonzero exception code such as SQLSTATE 23000 becomes HTTP 500 in production. Internal debug settings, Inspector collection, filtered logging, Twig options, caches, CORS, authentication and cookies are unchanged.
+Core keeps public response data, validation messages, module input errors and redacted 4xx `ApiException` messages. Treat those API messages as public. Never put SQL or internal paths in them. Unexpected exceptions use a public fallback and mutation failures retain the operation message. Valid HTTP status codes and the existing zero fallback are preserved. An invalid nonzero exception code such as SQLSTATE 23000 becomes HTTP 500 in production. Internal debug settings, Inspector collection, filtered logging, Twig options, authentication and cookies are unchanged. CORS and cached CORS headers change only when the separate production CORS policy is enabled.
 
 Set PHP `display_errors=Off` in the web service as well. Core attempts to disable it after Composer loads in production web bootstrap. Startup errors, application output, custom error handlers, proxies and previously cached responses are outside this policy. Invalidate old diagnostic responses at each cache layer when switching profiles. Test a list, a DTO, HTML and a failing request before rollout. To restore 4.1 reporting without output restrictions, switch to `audit` and reload workers.
 
@@ -56,6 +56,7 @@ Look for **Review production settings (report only)** at WARNING on the `securit
 | `php_display_errors` | PHP can display errors at the time checked. Bootstrap can precede the dispatcher's existing attempt to disable display. This is not evidence that an error reached a client. |
 | `cors_any_origin`, `cors_any_origin_credentials` | Review the global wildcard and the optional credentials compatibility switch. Prefer explicit origins where possible. |
 | `cors_review_regex`, `cors_review_pattern` | Review regex or wildcard list rules manually. The audit does not execute patterns or assume they match all origins. Arrays use literal origin matching. |
+| `cors_production_configured`, `cors_production_invalid` | The [production CORS policy](#production-cors) is ready for review in audit or has an invalid setting. Invalid active policies grant no origins. |
 | `api_unconfigured_access`, `api_query_credentials`, `api_unbounded_lists` | Review the compatibility switches for missing API secrets, query tokens and unbounded pagination. |
 | `login_throttle_disabled` | Check the administrative login throttle switch. |
 | `tls_peer_verification`, `tls_host_verification` | Check the configured cURL peer and host verification defaults. Individual service options are outside this review. |
@@ -105,6 +106,43 @@ PSFS_SECURITY_HEADERS_PRODUCTION_CSP_REPORT_ONLY="default-src 'self'; report-uri
 The new max age replaces the legacy option entirely. Even an invalid explicit value or a request without verified HTTPS cannot fall back to the old duration. The strict policy requires direct `HTTPS=on` or `HTTPS=1` from the web server, or a listed immediate peer and one exact `X-Forwarded-Proto: https` value. Only list peers that **replace** incoming values. Swoole synthesizes HTTPS from forwarded headers and therefore requires that trusted proxy path. Neither a forced scheme nor port 443 is sufficient. These checks do not change cookies or authentication.
 
 **Rollback or proxy ownership.** Removing the new max age restores legacy behaviour, which can re-enable an old positive duration. To retire HSTS, first serve explicit zero as above. To delegate HSTS entirely to the TLS endpoint, disable the legacy setting with `security.hsts.max_age=0`, remove the production max age and configure a single header at the proxy. This also covers direct Swoole TLS without verifiable transport metadata. Application or upstream headers remain the responsibility of their owners.
+
+## Production CORS
+
+The policy applies at the configured dispatcher’s CORS check. It is independent of the browser security header switches. With no opt-in, all profiles keep the historical `cors.enabled`, `cors.headers`, `cors.wildcard.credentials`, OPTIONS and cache behaviour. Legacy ignores the new settings. Audit checks a proposed policy alongside existing CORS settings, logs fixed identifiers and keeps HTTP unchanged. Only production enforces the selection.
+
+Use extra Config keys under `security.cors.production.` or nonempty environment overrides under `PSFS_SECURITY_CORS_PRODUCTION_` with the uppercase suffix. Environment overrides win per key. A sample for a single API consumer follows.
+
+```sh
+export PSFS_SECURITY_PROFILE=production
+export PSFS_SECURITY_CORS_PRODUCTION_ENABLED=true
+export PSFS_SECURITY_CORS_PRODUCTION_ORIGINS=https://app.example.org
+export PSFS_SECURITY_CORS_PRODUCTION_METHODS='GET, HEAD, PUT'
+export PSFS_SECURITY_CORS_PRODUCTION_ALLOW_HEADERS='Authorization, Content-Type, X-Trace'
+export PSFS_SECURITY_CORS_PRODUCTION_EXPOSE_HEADERS='X-Count, Filename'
+export PSFS_SECURITY_CORS_PRODUCTION_CREDENTIALS=false
+export PSFS_SECURITY_CORS_PRODUCTION_MAX_AGE=60
+```
+
+| Config suffix | Default | Accepted values |
+|---|---|---|
+| `enabled` | false | Boolean, 1 or 0, or exact strings `true`, `false`, `1`, `0`. Empty or null selects historical behaviour. Other nonempty inputs select an invalid policy. |
+| `origins` | required when enabled | Exact lowercase HTTP(S) origins in browser serialization. Include non-default ports. Use ASCII DNS names, IPv4 or bracketed IPv6. No path, trailing slash, user info, wildcard, pattern or opaque `null` origin. |
+| `methods` | GET, HEAD | Uppercase GET, HEAD, POST, PUT, PATCH, DELETE or OPTIONS. Include OPTIONS only to expose ordinary OPTIONS responses. |
+| `allow_headers` | empty | Request header names accepted during preflight, compared without regard to case. Include authorization explicitly if needed. |
+| `expose_headers` | empty | Additional response header names made readable to scripts. Include Filename if clients read the download header. |
+| `credentials` | false | Same boolean forms as enabled. True permits credentialed browser access for every listed origin. Cookie attributes and authentication are independent. |
+| `max_age` | omitted | Integer seconds from 0 to 86400 or its unsigned decimal string without leading zeros. Browsers can cap or cache permissions. |
+
+Use comma-separated strings for lists, up to 4096 printable ASCII characters each. Use alphanumeric header names with optional hyphens or underscores after the first character. Core rejects control characters, empty elements and wildcards. A single invalid option disables all grants in the active policy, even when legacy CORS allows every origin.
+
+An OPTIONS request with both Origin and Access-Control-Request-Method is a preflight. Core ends it with 204 when the origin, method and every requested header are allowed, otherwise 403. Ordinary requests, including other OPTIONS, continue routing with their business status and body. Core grants read access only for listed origin and method pairs. Browsers enforce the request header list during preflight. CORS cannot replace authorization or CSRF protection. See the [Fetch standard](https://fetch.spec.whatwg.org/#http-cors-protocol).
+
+Core merges Vary by Origin even for missing or denied origins, adding the request method and request headers selectors on OPTIONS. Active policy excludes Access-Control-* from Core response cache writes and replay. Existing body cache keys and cookies are unchanged. Keep personalized content out of shared caches. Direct PHP headers, later middleware, proxies, setup routes, requests rejected before dispatch and Swoole static or UI proxy responses outside the dispatcher require separate review. Use one CORS owner. Preserve Vary at the edge and reject duplicate request headers there if the server would combine or discard them. Worker decisions are per request. Follow the [Swoole concurrency guidance](hardening-switches.md) for shared globals.
+
+1. Inventory clients, origins, verbs, request headers and download consumers. Stage the settings under `audit` in a test deployment. Switching an existing production worker to audit would also change diagnostic exposure.
+2. Enable production on a canary, reload workers and invalidate caches. Test allowed and denied browser requests, cache hits, ordinary OPTIONS and redirects. Start with credentials disabled and a short preflight lifetime.
+3. To roll back, set `PSFS_SECURITY_CORS_PRODUCTION_ENABLED=false`, keep production selected, reload workers and purge cached responses. Review historical wildcard and credential settings first. Browser preflight grants can persist until expiry.
 
 The overrides apply to normal HTML, JSON and error output. Redirects, downloads, cache hits and Swoole responses including static GET and HEAD receive only explicitly selected additions. Existing cached headers can take precedence, so purge caches when changing policies. Only the strict policy discards cached HSTS and recomputes it for the current transport. Legacy cache replay is unchanged. CORS preflight retains its own response. Application output outside Core, web server static files and upstream headers added later need independent configuration.
 

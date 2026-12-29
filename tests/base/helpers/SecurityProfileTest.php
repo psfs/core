@@ -79,6 +79,25 @@ final class SecurityProfileTest extends TestCase
         self::assertStringNotContainsString('CANARY', json_encode($this->sink->getRecords(), JSON_THROW_ON_ERROR));
     }
 
+    public function testCorsReviewReportsOnlyFixedIdentifiers(): void
+    {
+        putenv('PSFS_SECURITY_PROFILE=audit');
+        $this->configure([
+            'debug' => false,
+            'cors.enabled' => '*',
+            'security.cors.production.enabled' => true,
+            'security.cors.production.origins' => 'https://canary.example',
+        ]);
+        Config::initialize();
+        Config::initialize();
+        putenv('PSFS_SECURITY_PROFILE=production');
+        putenv('PSFS_SECURITY_CORS_PRODUCTION_ORIGINS=https://canary.example/path');
+        Config::initialize();
+        self::assertSame([['cors_any_origin', 'cors_production_configured'], ['cors_production_invalid']],
+            array_column($this->reports(), 'checks'));
+        self::assertStringNotContainsString('canary.example', json_encode($this->sink->getRecords(), JSON_THROW_ON_ERROR));
+    }
+
     public function testLegacyFallbackIsSilentEvenWithUnsafeSettings(): void
     {
         $this->configure(['debug' => true, 'cors.enabled' => '*', 'security.profile' => 'production']);

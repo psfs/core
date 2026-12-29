@@ -15,6 +15,8 @@ use PSFS\base\types\helpers\EventHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\ResponseHelper;
 use PSFS\base\types\helpers\ProductionHeaders;
+use PSFS\base\types\helpers\ProductionCors;
+use PSFS\base\types\helpers\CorsResponse;
 use PSFS\base\types\helpers\SecurityHeadersHelper;
 
 /**
@@ -172,7 +174,7 @@ trait OutputTrait
                 $cache->storeData('json' . DIRECTORY_SEPARATOR . $path . $cacheDataName, $output);
                 $cache->storeData(
                     'json' . DIRECTORY_SEPARATOR . $path . $cacheDataName . '.headers',
-                    headers_list(),
+                    CorsResponse::cacheHeaders(headers_list()),
                     Cache::JSON
                 );
             } elseif (Request::getInstance()->getMethod() !== 'GET') {
@@ -214,8 +216,12 @@ trait OutputTrait
     public function renderCache($data, $headers = array()): void
     {
         Inspector::stats('[OutputTrait] Rendering cache', Inspector::SCOPE_DEBUG);
+        $filterCors = ProductionCors::active();
         ob_start();
         for ($i = 0, $ct = count($headers); $i < $ct; $i++) {
+            if ($filterCors && !CorsResponse::isCacheableHeader($headers[$i])) {
+                continue;
+            }
             // Recompute strict HSTS per request instead of replaying a previous policy or transport.
             if (stripos($headers[$i], 'Strict-Transport-Security:') === 0 && ProductionHeaders::usesStrictHsts()) {
                 continue;
@@ -253,7 +259,9 @@ trait OutputTrait
         ResponseHelper::setHeader('Content-type: ' . $content);
         ResponseHelper::setHeader('Content-length: ' . strlen($data));
         ResponseHelper::setHeader('Content-Disposition: attachment; filename="' . $filename . '"');
-        ResponseHelper::setHeader('Access-Control-Expose-Headers: Filename');
+        if (!ProductionCors::active()) {
+            ResponseHelper::setHeader('Access-Control-Expose-Headers: Filename');
+        }
         ResponseHelper::setHeader('Filename: ' . $filename);
         SecurityHeadersHelper::applyConfigured();
         echo $data;

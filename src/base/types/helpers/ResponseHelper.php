@@ -25,6 +25,10 @@ class ResponseHelper
         $key = $parsed['normalized_key'];
         $value = $parsed['value'];
         $line = $parsed['line'];
+        if ($key === 'vary' && ProductionCors::active()) {
+            $value = CorsResponse::mergeVary($value);
+            $line = 'Vary: ' . $value;
+        }
 
         if (ResponseHeaderHelper::allowsMultipleValues($key)) {
             if (!self::appendMultiHeaderValue($key, $value)) {
