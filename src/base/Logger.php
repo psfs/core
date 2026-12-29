@@ -16,6 +16,7 @@ use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\LogHelper;
 use PSFS\base\types\helpers\SecurityProfileAudit;
+use PSFS\base\types\helpers\ApiPolicyAudit;
 use PSFS\base\types\helpers\SensitiveDataHelper;
 use PSFS\base\types\helpers\SensitiveFieldAudit;
 use PSFS\base\types\helpers\SlackHelper;
@@ -69,12 +70,12 @@ class Logger
     public function __construct()
     {
         $args = func_get_args();
-        list($logger, $debug, $target, $closeStreamOnDestruct) = $this->setup($args);
+        list($logger, $target, $closeStreamOnDestruct) = $this->setup($args);
         $this->closeStreamOnDestruct = $closeStreamOnDestruct;
         $this->stream = fopen($target, 'ab+');
         $this->streamDay = $closeStreamOnDestruct ? date('Ymd') : '';
         if (false !== $this->stream && is_resource($this->stream)) {
-            $this->addPushLogger($logger, $debug);
+            $this->addPushLogger($logger);
         } else {
             throw new ConfigException(t('Error creating logger'));
         }
@@ -90,13 +91,12 @@ class Logger
 
     /**
      * @param string $logger
-     * @param boolean $debug
      * @throws \Exception
      */
-    private function addPushLogger($logger, $debug)
+    private function addPushLogger($logger)
     {
         $this->logger = new \Monolog\Logger(strtoupper($logger));
-        $this->logger->pushHandler($this->addDefaultStreamHandler($debug));
+        $this->logger->pushHandler($this->addDefaultStreamHandler());
         $this->pushSyslogHandler();
         $this->uuid = new UidProcessor();
         $this->logger->pushProcessor($this->uuid);
@@ -123,14 +123,12 @@ class Logger
     private function setup(array $args = [])
     {
         $args = $args ?? [];
-        $debug = Config::getParam('debug');
         $namespace = self::DEFAULT_NAMESPACE;
         if (0 !== count($args)) {
             $namespace = $args[0][0] ?? 'PSFS';
-            $debug = $args[0][1] ?? true;
         }
         [$target, $closeStreamOnDestruct] = $this->resolveLogOutputTarget();
-        return [LogHelper::cleanLoggerName($namespace), $debug, $target, $closeStreamOnDestruct];
+        return [LogHelper::cleanLoggerName($namespace), $target, $closeStreamOnDestruct];
     }
 
     /**
@@ -195,7 +193,7 @@ class Logger
         return $this->logger->addRecord(
             $type,
             $msg instanceof \Throwable ? $msg->getMessage() : $msg,
-            in_array($channel, [SensitiveFieldAudit::CHANNEL, SecurityProfileAudit::CHANNEL], true)
+            in_array($channel, [SensitiveFieldAudit::CHANNEL, SecurityProfileAudit::CHANNEL, ApiPolicyAudit::CHANNEL], true)
                 ? $context
                 : LogHelper::addMinimalContext($context)
         );
@@ -273,11 +271,10 @@ class Logger
     }
 
     /**
-     * @param bool $debug
      * @return StreamHandler
      * @throws \Exception
      */
-    private function addDefaultStreamHandler($debug = false): StreamHandler
+    private function addDefaultStreamHandler(): StreamHandler
     {
         // Filtering is done per channel in addLog (log.level / log.level.<channel>), so the handler accepts everything
         $stream = new StreamHandler($this->stream, \Monolog\Level::Debug);

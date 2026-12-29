@@ -10,6 +10,7 @@ use PSFS\base\dto\JsonResponse;
 use PSFS\base\Logger;
 use PSFS\base\Singleton;
 use PSFS\base\types\helpers\ApiHelper;
+use PSFS\base\types\helpers\ApiPolicyAudit;
 use PSFS\base\types\helpers\attributes\Cacheable;
 use PSFS\base\types\helpers\attributes\HttpMethod;
 use PSFS\base\types\helpers\attributes\Label;
@@ -74,6 +75,11 @@ abstract class Api extends Singleton
         Logger::log(static::class . ' loaded', LOG_DEBUG);
     }
 
+    private function auditProperties(string $action, string $source, mixed $data): void
+    {
+        ApiPolicyAudit::observe($this, fn() => $this->getTableMap(), $action, $source, $data);
+    }
+
     private function checkActions($method)
     {
         $actionMap = [
@@ -95,8 +101,10 @@ abstract class Api extends Singleton
     public function modelList()
     {
         $this->action = self::API_ACTION_LIST;
+        $this->auditProperties(self::API_ACTION_LIST, 'selection', $this->query[self::API_FIELDS_RESULT_FIELD] ?? null);
         $code = 200;
         list($return, $total, $pages) = $this->getList();
+        $this->auditProperties(self::API_ACTION_LIST, 'output', $return);
         $message = null;
         if (!$total) {
             $message = t('No items found for the search');
@@ -117,7 +125,9 @@ abstract class Api extends Singleton
         $pages = 1;
         $message = null;
         list($code, $return) = $this->getSingleResult($pk);
-        if ($code !== 200) {
+        if ($code === 200) {
+            $this->auditProperties(self::API_ACTION_GET, 'output', $return);
+        } else {
             $message = t('Requested item was not found');
         }
 
@@ -132,6 +142,7 @@ abstract class Api extends Singleton
     public function post()
     {
         $this->action = self::API_ACTION_POST;
+        $this->auditProperties(self::API_ACTION_POST, 'input', $this->data);
         $saved = false;
         $status = 400;
         $model = null;
@@ -154,6 +165,7 @@ abstract class Api extends Singleton
             $this->logCriticalException($e);
         }
 
+        $this->auditProperties(self::API_ACTION_POST, 'output', $model);
         return $this->json(new JsonResponse($model, $saved, $saved ? 1 : 0, 0, $message), $status);
     }
 
@@ -165,6 +177,7 @@ abstract class Api extends Singleton
     public function put($pk)
     {
         $this->action = self::API_ACTION_PUT;
+        $this->auditProperties(self::API_ACTION_PUT, 'input', $this->data);
         $this->hydrateModel($pk);
         $status = 400;
         $updated = false;
@@ -192,6 +205,7 @@ abstract class Api extends Singleton
             $message = t('Referenced model for update was not found');
         }
 
+        $this->auditProperties(self::API_ACTION_PUT, 'output', $model);
         return $this->json(new JsonResponse($model, $updated, $updated ? 1 : 0, 0, $message), $status);
     }
 
@@ -232,6 +246,7 @@ abstract class Api extends Singleton
     public function bulk()
     {
         $this->action = self::API_ACTION_BULK;
+        $this->auditProperties(self::API_ACTION_BULK, 'input', $this->data);
         $saved = false;
         $status = 400;
         $message = null;
@@ -246,7 +261,9 @@ abstract class Api extends Singleton
             Logger::log($e->getMessage(), LOG_ERR, ['bulk_items' => count((array)$this->getRequest()->getData())]);
             $message = t('Bulk insert rolled back');
         }
-        return $this->json(new JsonResponse($this->exportList(), $saved, $savedCount, 1, $message), $status);
+        $rows = $this->exportList();
+        $this->auditProperties(self::API_ACTION_BULK, 'output', $rows);
+        return $this->json(new JsonResponse($rows, $saved, $savedCount, 1, $message), $status);
     }
 
     private function extractDataWithFormat()
