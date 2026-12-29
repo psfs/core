@@ -173,6 +173,39 @@ Classification observes arrays and public object properties. It does not evaluat
 
 Start on one instance and check event volume and category counts. To stop the audit, set `PSFS_SECURITY_AUDIT_FIELDS=0` or remove the opt-in setting and reload the affected workers. Diagnostic filtering remains active. A rollback of the code requires no database or configuration migration and restores the previous diagnostic behaviour.
 
+## API property policy audit (5.1)
+
+This opt-in simulation evaluates top-level Propel properties at the generic API boundary. It never grants or denies access. Existing authorization, validation, model hydration, transactions, response fields and status codes remain in effect. Keep application access controls in place.
+
+Start with one resource on one instance. Add flat Config keys using the existing extra settings mechanism. For a model with domain `CLIENT` and API `Test`, a sample policy is
+
+```json
+{
+  "security.api.policy.mode": "audit",
+  "security.api.policy.client.test.read": "Id, Number",
+  "security.api.policy.client.test.create": "Number, Summary, Type",
+  "security.api.policy.client.test.update": "Summary"
+}
+```
+
+Alternatively, set `PSFS_SECURITY_API_POLICY_MODE=audit` for the PHP service. A nonempty environment setting overrides the Config mode. Only the exact value `audit` activates observations. Missing, empty or unknown effective modes, including `enforce`, are silent. Neither `PSFS_SECURITY_PROFILE=production` nor `PSFS_SECURITY_AUDIT_FIELDS=1` enables this audit. Reload persistent workers after changes.
+
+Rules use `security.api.policy.<domain>.<api>.<operation>` with lowercase values of the API's `getDomain()` and `getApi()`. Each component must be 1–128 ASCII letters, digits, hyphens or underscores. Resources sharing the same pair share rules. There are no wildcard or cross-module defaults. An absent or null operation rule emits nothing. Use comma-separated column names or a JSON list of strings. An empty JSON list simulates no allowed columns. An empty string, malformed list or unknown or ambiguous rule entry marks the entire rule invalid. Use up to 4096 bytes of CSV or 4096 list entries with at most 512 bytes per name.
+
+| Rule | Observation |
+|---|---|
+| `read` | List `__fields` selection when present, list and single model results, and returned rows from create, update and bulk |
+| `create` | Submitted POST body keys, including bulk rows before capacity checks or retries |
+| `update` | Submitted PUT body keys before lookup and hydration |
+
+Core resolves PHP names, camel case, database names and qualified column names against the base TableMap without case sensitivity. A policy decision describes the submitted or returned key. It does not assert that a client was authorized or that a write succeeded. Field selection and returned properties are measured separately. Additional columns, translations and relation names without an unambiguous base column, and numeric keys, are counted as unmapped. Nested objects, serializers, filters, DELETE, cached responses bypassing CRUD, and custom handlers that replace these methods are outside this phase.
+
+Look for `API property policy audit` at NOTICE on `security.api.policy`. Adjust the channel with `PSFS_LOG_LEVEL_SECURITY_API_POLICY` or `log.level.security.api.policy`. Each event has a fixed action and source, counters and a stable resource identifier (first 16 hexadecimal characters of SHA-256 of lowercase `domain.api`). This identifier can be correlated with known resource names. No field names, policy contents, values, URL, actor or HTTP tracking data are attached. The channel skips profiling and Slack. Normal logging destinations and general metadata still apply.
+
+- `allowed` and `would_deny` count mapped occurrences inside and outside the simulated allowlist. Review `unmapped` and `unsupported_rows` separately. A list or bulk operation produces an aggregate per observation point.
+- `invalid_policy` or `metadata_unavailable` means a decision could not be calculated. A row and its keys share a budget of 4096 visits per event. `truncated` indicates a partial count. A non-string or oversized selection (over 4096 bytes) reports `unsupported_selection`. Diagnostic failures never block an API call.
+- Compare event volume, writes and responses before expanding the rollout. Set `PSFS_SECURITY_API_POLICY_MODE=legacy` and reload workers to stop immediately, even when Config selects audit. No schema, secret or client migration is required.
+
 ## Gates and contracts
 
 - Run the local gates as described in [Operations playbook, security gates](../operations.md#23-run-security-gates-locally).
