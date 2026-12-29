@@ -66,7 +66,7 @@ final class SecurityProfileAudit
             'tls_peer_verification' => !(bool)($config->get('curl.sslVerifyPeer') ?? true),
             'tls_host_verification' => (int)($config->get('curl.sslVerifyHost') ?? 2) !== 2,
         ];
-        return array_merge(array_keys(array_filter($checks)), self::cors($config->get('cors.enabled')));
+        return array_merge(array_keys(array_filter($checks)), self::cors($config->get('cors.enabled')), ProductionHeaders::findings($config));
     }
 
     /**

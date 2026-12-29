@@ -3,6 +3,7 @@
 namespace PSFS\runtime\swoole;
 
 use PSFS\base\types\helpers\ResponseCookieHelper;
+use PSFS\base\types\helpers\SecurityHeadersHelper;
 use PSFS\base\types\helpers\ResponseHeaderHelper;
 
 class SwooleResponseEmitter
@@ -13,6 +14,7 @@ class SwooleResponseEmitter
             $response->status($statusCode);
         }
 
+        $headers = SecurityHeadersHelper::forSwoole($response, $headers);
         foreach ($headers as $normalizedKey => $value) {
             if ($normalizedKey === ResponseHeaderHelper::normalizeHeaderKey(ResponseHeaderHelper::HTTP_STATUS_HEADER)) {
                 continue;

@@ -6,6 +6,7 @@ use PSFS\base\exception\RequestTerminationException;
 use PSFS\base\runtime\RuntimeMode;
 use PSFS\base\types\helpers\CompatHelper;
 use PSFS\base\types\helpers\RequestPayloadHelper;
+use PSFS\base\types\helpers\SecurityHeadersHelper;
 use PSFS\base\types\helpers\ServerHelper;
 use PSFS\base\types\traits\Helper\ServerTrait;
 use PSFS\base\types\traits\SingletonTrait;
@@ -262,6 +263,7 @@ class Request
         }
         ob_start();
         header('Location: ' . $url);
+        SecurityHeadersHelper::applyConfigured();
         ob_end_clean();
         Security::getInstance()->updateSession();
         if (RuntimeMode::isLongRunningServer()) {

@@ -24,7 +24,7 @@ PSFS treats request headers, cookies, query parameters, bodies, uploads and exte
 
 The full list lives in the [security policy](../../SECURITY.md#required-security-properties).
 
-## Security profiles (4.2)
+## Security profiles (4.3)
 
 **Upgrade notice for 4.1 deployments using `production`** — Core now suppresses public diagnostics automatically. Choose `audit` before upgrading to keep the previous reporting behaviour while checking clients. Select the profile in the PHP process environment. Core reads `PSFS_SECURITY_PROFILE` directly and trims surrounding whitespace. Use the lowercase names below. A configuration file entry or request parameter cannot select a profile.
 
@@ -63,6 +63,50 @@ Look for **Review production settings (report only)** at WARNING on the `securit
 Checks run at configuration initialization, after successful configuration saves and during dispatcher initialization, including refreshed worker configurations. Only newly observed findings are grouped into a warning per configuration instance. A resolved finding can recur. A new instance, including a new PHP request without worker reuse, starts a fresh review. The in-memory tracker keeps only fixed identifiers and allows old configurations to be released.
 
 Checks follow Core's existing type conversions and compatibility flag overrides. They do not inspect external infrastructure or prove that a route is reachable. No warning can also mean the channel is filtered or unavailable. The review itself is observational. Production omits the first three public diagnostic warnings because Core blocks those outputs. The PHP setting and remaining checks are evaluated independently.
+
+### Opt-in browser headers (4.3)
+
+Normal Core responses already send `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-Frame-Options: SAMEORIGIN`. No new policy is selected automatically, including in production. Existing [header switches](hardening-switches.md) still apply. The master switch `security.headers=false` disables Core additions. Existing application headers take precedence, regardless of case, including headers sent using PHP's `header()`.
+
+Set each option independently as an extra Config key under `security.headers.production.` or use the corresponding uppercase environment suffix under `PSFS_SECURITY_HEADERS_PRODUCTION_`. A nonempty environment value wins. Use the existing extra settings mechanism without modifying the list of configuration fields returned by the admin API.
+
+| Suffix | Header or rule | Accepted values |
+|---|---|---|
+| `content_type_options` | X-Content-Type-Options | `nosniff` or `off` |
+| `referrer_policy` | Referrer-Policy | One standard lowercase token such as `no-referrer`, `same-origin` or `strict-origin-when-cross-origin` |
+| `frame_options` | X-Frame-Options | `SAMEORIGIN`, `DENY` or `off` |
+| `permissions_policy` | Permissions-Policy | Comma-separated feature rules such as `camera=(), microphone=(self)`. Supports `*` and quoted HTTPS origins |
+| `csp` | Content-Security-Policy | One semicolon-separated policy with supported directive names |
+| `csp_report_only` | Content-Security-Policy-Report-Only | Independent policy. Does not disable an existing enforcing CSP |
+| `hsts_max_age` | Strict-Transport-Security | Integer seconds from 0 to 999999999. Explicit 0 sends `max-age=0` over trusted HTTPS for rollback |
+| `trusted_proxies` | Immediate peers allowed to indicate HTTPS | Comma-separated exact IPv4 or IPv6 addresses. No default, CIDR or wildcard |
+
+Only these named settings are read. An invalid override leaves the previous policy in place except for an explicit production HSTS max age, which suppresses Core HSTS if invalid. Inputs are limited to 4096 printable ASCII characters. Controls, including CR and LF, are rejected before trimming. Directive names and boundaries are checked, but Core does not validate browser-specific source semantics or operate a reporting endpoint. A wrong CSP can still block legitimate JS, fonts and other resources. Check embedding partners before changing frame restrictions. Disabling nosniff or frame protection weakens defaults.
+
+#### Staged rollout
+
+1. Set `PSFS_SECURITY_PROFILE=audit` on a test deployment and supply the planned values. Audit logs `headers_configured_<suffix>` and `headers_invalid_<suffix>` without policy values. Legacy ignores the new settings. Production also reports invalid settings.
+2. On a canary, choose `production` and start with report-only CSP. This profile also applies the diagnostic restrictions described above. For example, use the following environment values with a reporting endpoint you control.
+
+```sh
+PSFS_SECURITY_PROFILE=production
+PSFS_SECURITY_HEADERS_PRODUCTION_CSP_REPORT_ONLY="default-src 'self'; report-uri /csp-reports"
+```
+
+3. Reload workers, invalidate response caches and check actual HTML, API, error, redirect and static responses. Inspect browser reports before enabling `CSP`. Configure each additional policy separately. To roll back, remove the corresponding overrides, reload workers and purge cached responses. Keep production selected to retain 4.2 protections.
+4. Enable HSTS only after verifying HTTPS for the entire host. Start with a short duration. Removing the setting does not cancel a browser's existing HSTS policy. Serve `hsts_max_age=0` over HTTPS first and verify the externally visible response. Core never adds subdomain or preload directives.
+
+#### Transport and coverage
+
+**Existing deployments.** The original `security.hsts.max_age` / `PSFS_SECURITY_HSTS_MAX_AGE` still uses the original secure-request decision, including `force.https`, the request scheme and forwarded protocol. This holds in legacy and audit, and in production until a nonempty `security.headers.production.hsts_max_age` is selected. Configuring other headers or trusted proxies alone does not migrate HSTS. Legacy detection can trust client-supplied forwarding information. Restrict access to trusted ingress and replace inbound forwarding headers there.
+
+**Migration.** On a canary, choose `PSFS_SECURITY_PROFILE=production` and set `PSFS_SECURITY_HEADERS_PRODUCTION_HSTS_MAX_AGE=60`. For TLS termination at a reverse proxy, also set `PSFS_SECURITY_HEADERS_PRODUCTION_TRUSTED_PROXIES` to the immediate peer IPs. Reload workers and purge cached responses. Verify the header externally on HTTPS and its absence on direct HTTP, including a request with an untrusted forwarded protocol. Increase the duration only after verification.
+
+The new max age replaces the legacy option entirely. Even an invalid explicit value or a request without verified HTTPS cannot fall back to the old duration. The strict policy requires direct `HTTPS=on` or `HTTPS=1` from the web server, or a listed immediate peer and one exact `X-Forwarded-Proto: https` value. Only list peers that **replace** incoming values. Swoole synthesizes HTTPS from forwarded headers and therefore requires that trusted proxy path. Neither a forced scheme nor port 443 is sufficient. These checks do not change cookies or authentication.
+
+**Rollback or proxy ownership.** Removing the new max age restores legacy behaviour, which can re-enable an old positive duration. To retire HSTS, first serve explicit zero as above. To delegate HSTS entirely to the TLS endpoint, disable the legacy setting with `security.hsts.max_age=0`, remove the production max age and configure a single header at the proxy. This also covers direct Swoole TLS without verifiable transport metadata. Application or upstream headers remain the responsibility of their owners.
+
+The overrides apply to normal HTML, JSON and error output. Redirects, downloads, cache hits and Swoole responses including static GET and HEAD receive only explicitly selected additions. Existing cached headers can take precedence, so purge caches when changing policies. Only the strict policy discards cached HSTS and recomputes it for the current transport. Legacy cache replay is unchanged. CORS preflight retains its own response. Application output outside Core, web server static files and upstream headers added later need independent configuration.
 
 ## Diagnostic redaction and field audit
 
