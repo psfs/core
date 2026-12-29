@@ -14,6 +14,7 @@ use PSFS\base\Template;
 use PSFS\base\types\helpers\EventHelper;
 use PSFS\base\types\helpers\Inspector;
 use PSFS\base\types\helpers\ResponseHelper;
+use PSFS\base\types\helpers\ProductionHeaders;
 use PSFS\base\types\helpers\SecurityHeadersHelper;
 
 /**
@@ -215,8 +216,13 @@ trait OutputTrait
         Inspector::stats('[OutputTrait] Rendering cache', Inspector::SCOPE_DEBUG);
         ob_start();
         for ($i = 0, $ct = count($headers); $i < $ct; $i++) {
+            // Recompute strict HSTS per request instead of replaying a previous policy or transport.
+            if (stripos($headers[$i], 'Strict-Transport-Security:') === 0 && ProductionHeaders::usesStrictHsts()) {
+                continue;
+            }
             ResponseHelper::setHeader($headers[$i]);
         }
+        SecurityHeadersHelper::applyConfigured();
         ResponseHelper::setHeader('X-PSFS-CACHED: true');
         echo $data;
         ob_flush();
@@ -249,6 +255,7 @@ trait OutputTrait
         ResponseHelper::setHeader('Content-Disposition: attachment; filename="' . $filename . '"');
         ResponseHelper::setHeader('Access-Control-Expose-Headers: Filename');
         ResponseHelper::setHeader('Filename: ' . $filename);
+        SecurityHeadersHelper::applyConfigured();
         echo $data;
         ob_flush();
         ob_end_clean();

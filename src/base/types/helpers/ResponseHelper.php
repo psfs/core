@@ -44,6 +44,9 @@ class ResponseHelper
             header($line, true);
         }
         self::$headers_sent[$key] = $value;
+        if ($key === 'location') {
+            SecurityHeadersHelper::applyConfigured();
+        }
     }
 
     public static function dropHeader(string $header): void

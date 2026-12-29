@@ -2,6 +2,7 @@
 
 namespace PSFS\runtime\swoole\traits;
 
+use PSFS\base\types\helpers\SecurityHeadersHelper;
 use PSFS\base\types\helpers\CompatHelper;
 
 /**
@@ -38,6 +39,9 @@ trait StaticAssetResponseTrait
     private function serveFile(object $response, string $method, string $path, string $contentType): void
     {
         $this->setResponseStatus($response, 200);
+        foreach (SecurityHeadersHelper::forSwoole($response) as $name => $value) {
+            $this->setResponseHeader($response, $name, $value);
+        }
         $this->setResponseHeader($response, 'Content-Type', $contentType);
         if ('HEAD' === $method) {
             $this->endResponse($response, '');

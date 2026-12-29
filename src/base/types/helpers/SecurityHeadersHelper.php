@@ -3,7 +3,7 @@
 namespace PSFS\base\types\helpers;
 
 /**
- * Browser hardening headers added to every response.
+ * Browser headers on normal responses and explicitly selected production headers on other paths.
  *
  * - security.headers=false switches all of them off (deprecated).
  * - security.headers.frame_options: SAMEORIGIN (default), DENY or off (deprecated), to allow embedding.
@@ -41,11 +41,11 @@ class SecurityHeadersHelper
         if ($isSecureRequest && $hsts > 0) {
             $headers['Strict-Transport-Security'] = 'max-age=' . $hsts;
         }
-        $csp = trim((string)LogHelper::setting('security.csp', ''));
-        if ('' !== $csp && !preg_match('/[\r\n]/', $csp)) {
-            $headers['Content-Security-Policy'] = $csp;
+        $csp = (string)LogHelper::setting('security.csp', '');
+        if ('' !== trim($csp) && !preg_match('/[\x00-\x1f\x7f]/', $csp)) {
+            $headers['Content-Security-Policy'] = trim($csp);
         }
-        return $headers;
+        return ProductionHeaders::merge($headers, $isSecureRequest);
     }
 
     public static function resolveFrameOptions(): ?string
@@ -64,10 +64,64 @@ class SecurityHeadersHelper
 
     public static function apply(bool $isSecureRequest): void
     {
-        foreach (self::resolve($isSecureRequest) as $name => $value) {
-            if (!array_key_exists(ResponseHeaderHelper::normalizeHeaderKey($name), ResponseHelper::$headers_sent)) {
-                ResponseHelper::setHeader($name . ': ' . $value);
+        $headers = self::resolve($isSecureRequest);
+        self::send(self::missing($headers, ResponseHelper::$headers_sent));
+    }
+
+    /** Redirects and downloads never received the normal defaults. */
+    public static function applyConfigured(): void
+    {
+        self::send(self::additional(ResponseHelper::$headers_sent));
+    }
+
+    /** @return array<string,string> Only explicitly configured headers absent from the response. */
+    public static function additional(array $existing): array
+    {
+        if (SecurityProfile::current() !== SecurityProfile::Production
+            || ($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS'
+            || !CompatHelper::flag('security.headers', true)) {
+            return [];
+        }
+        $headers = ProductionHeaders::merge([]);
+        return self::missing($headers, $existing);
+    }
+
+    /** Preserve security headers written directly on a Swoole response before Core emits its buffer. */
+    public static function forSwoole(object $response, array $headers = []): array
+    {
+        $native = $response->header ?? $response->headers ?? [];
+        $existing = is_array($native) ? array_change_key_case($native) : [];
+        $managed = ProductionHeaders::names();
+        foreach (array_keys($headers) as $name) {
+            $key = strtolower((string)$name);
+            if (isset($managed[$key]) && array_key_exists($key, $existing)) {
+                unset($headers[$name]);
             }
         }
+        return $headers + self::additional($headers + $existing);
+    }
+
+    private static function send(array $headers): void
+    {
+        foreach ($headers as $name => $value) {
+            ResponseHelper::setHeader($name . ': ' . $value);
+        }
+    }
+
+    private static function missing(array $headers, array $existing): array
+    {
+        if ($headers === []) {
+            return [];
+        }
+        $present = array_change_key_case($existing);
+        foreach (headers_list() as $line) {
+            $present[ResponseHeaderHelper::parseHeader($line)['normalized_key']] = true;
+        }
+        foreach (array_keys($headers) as $name) {
+            if (array_key_exists(strtolower($name), $present)) {
+                unset($headers[$name]);
+            }
+        }
+        return $headers;
     }
 }

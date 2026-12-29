@@ -34,7 +34,7 @@ docker compose logs php | grep '\[Compat\]'
 | Admin users API `PUT /admin/api/v2/users/{username}` | The password policy (10+ characters, upper/lower case, digit, symbol) is applied, as it already was on create | `security.password_policy.on_update=false` | Yes |
 | `?h_<name>=` query fallback of `Request::getHeader()` | Ignored for `Authorization`, `Cookie`, `Referer`, `Origin`, `Host`, `X-API-SEC-TOKEN`, `X-PSFS-CSRF` and the forwarding headers (`X-Forwarded-*`, `X-Real-IP`, `Forwarded`, ...); other headers such as `X-API-LANG` keep working | `request.header.query_sensitive=true` | Yes |
 | `cors.enabled=*` | Reflects the `Origin` but no longer sends `Access-Control-Allow-Credentials`. Explicit origin lists and regular expressions are unchanged | `cors.wildcard.credentials=true` | Yes |
-| Browser hardening headers | Every response sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-Frame-Options: SAMEORIGIN`. A header the application already set is never overwritten | `security.headers=false` (all), `security.headers.frame_options=off` (only the frame header) | Yes |
+| Browser hardening headers | Normal Core responses send `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-Frame-Options: SAMEORIGIN`. A header the application already set is never overwritten | `security.headers=false` (all), `security.headers.frame_options=off` (only the frame header) | Yes |
 | `admin.whitelist` and reverse proxies | Not changed yet: while `admin.whitelist.trusted_proxies` is unset the forwarding headers are trusted from any client, as before | Set `admin.whitelist.trusted_proxies` (see below) | Yes, while it is unset |
 | Admin login attempts | After `auth.throttle.max_attempts` (10) failures of an address+user in `auth.throttle.window` (900 s) every credential check from that address fails for `auth.throttle.lockout` (900 s), even with the right password; the address alone allows five times as many. An unknown user costs the same hashing time as a known one | `auth.throttle.enabled=false` | Yes |
 | Administrator passwords | New and changed passwords are stored with `password_hash`; a successful login with a legacy sha1 upgrades the stored hash. Tokens (PSFS token and JWT) of a user with a modern hash are signed with a key derived from the hash and `auth.cookie.secret`, so `config/admins.json` alone no longer allows forging them | `auth.password.legacy_hash=true` (keep writing sha1), `auth.password.migrate_on_login=false` (do not upgrade on login) | Yes |
@@ -76,6 +76,8 @@ Notes:
 - `security.headers.frame_options` accepts `SAMEORIGIN` (default), `DENY` and `off`. Two more headers are opt-in
   because a wrong value breaks sites: `security.hsts.max_age` (seconds, HTTPS requests only) sends
   `Strict-Transport-Security`, and `security.csp` sends its value as `Content-Security-Policy`.
+  Only an explicit `security.headers.production.hsts_max_age` in production replaces legacy detection.
+  See [HSTS migration and proxy requirements](README.md#transport-and-coverage).
 - `cors.wildcard.credentials` only matters with `cors.enabled=*`. To let a browser send cookies or an
   `Authorization` header cross-site, list the origins in `cors.enabled` instead.
 - Unknown `type` values of `/api/doc` fall back to `psfs`, and the in-process cache keeps at most 16 documents.

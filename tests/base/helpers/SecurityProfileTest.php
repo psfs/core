@@ -64,6 +64,21 @@ final class SecurityProfileTest extends TestCase
         return $reports;
     }
 
+    public function testHeaderReviewLogsOnlyIdentifiersAndDoesNotRepeat(): void
+    {
+        putenv('PSFS_SECURITY_PROFILE=audit');
+        $this->configure([
+            'debug' => false,
+            'security.headers.production.csp_report_only' => "default-src 'self'; report-uri /CANARY",
+            'security.headers.production.referrer_policy' => "origin\r\nX-Test: CANARY",
+        ]);
+        Config::initialize();
+        Config::initialize();
+        self::assertSame([['headers_invalid_referrer_policy', 'headers_configured_csp_report_only']],
+            array_column($this->reports(), 'checks'));
+        self::assertStringNotContainsString('CANARY', json_encode($this->sink->getRecords(), JSON_THROW_ON_ERROR));
+    }
+
     public function testLegacyFallbackIsSilentEvenWithUnsafeSettings(): void
     {
         $this->configure(['debug' => true, 'cors.enabled' => '*', 'security.profile' => 'production']);
