@@ -36,13 +36,13 @@ final class CorsResponse
             ResponseHelper::setHeader('Access-Control-Allow-Credentials: true');
         }
         if (!$preflight) {
-            if ($policy->exposed) {
+            if ($policy->exposed !== []) {
                 ResponseHelper::setHeader('Access-Control-Expose-Headers: ' . implode(', ', $policy->exposed));
             }
             return null;
         }
         ResponseHelper::setHeader('Access-Control-Allow-Methods: ' . implode(', ', $policy->methods));
-        if ($policy->allowed) {
+        if ($policy->allowed !== []) {
             ResponseHelper::setHeader('Access-Control-Allow-Headers: ' . implode(', ', $policy->allowed));
         }
         if ($policy->maxAge !== null) {
