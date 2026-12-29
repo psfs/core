@@ -5,17 +5,17 @@ namespace PSFS\base\types\helpers;
 use PSFS\base\config\Config;
 
 /** Immutable deployment policy. Never retain a worker's previous request or decision. */
-final readonly class ProductionCors
+final class ProductionCors
 {
     private const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 
     private function __construct(
-        public array $origins,
-        public array $methods,
-        public array $allowed,
-        public array $exposed,
-        public bool $credentials,
-        public ?string $maxAge,
+        public readonly array $origins,
+        public readonly array $methods,
+        public readonly array $allowed,
+        public readonly array $exposed,
+        public readonly bool $credentials,
+        public readonly ?string $maxAge,
     ) {
     }
 

@@ -57,9 +57,12 @@ final class CorsResponse
         if (!ProductionCors::active()) {
             return $lines;
         }
-        return array_values(array_filter($lines, static function (string $line): bool {
-            return !str_starts_with(ResponseHeaderHelper::parseHeader($line)['normalized_key'], 'access-control-');
-        }));
+        return array_values(array_filter($lines, [self::class, 'isCacheableHeader']));
+    }
+
+    public static function isCacheableHeader(string $line): bool
+    {
+        return !str_starts_with(ResponseHeaderHelper::parseHeader($line)['normalized_key'], 'access-control-');
     }
 
     public static function vary(array $values): string

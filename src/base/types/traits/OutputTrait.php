@@ -216,11 +216,12 @@ trait OutputTrait
     public function renderCache($data, $headers = array()): void
     {
         Inspector::stats('[OutputTrait] Rendering cache', Inspector::SCOPE_DEBUG);
-        if (is_array($headers)) {
-            $headers = CorsResponse::cacheHeaders($headers);
-        }
+        $filterCors = ProductionCors::active();
         ob_start();
         for ($i = 0, $ct = count($headers); $i < $ct; $i++) {
+            if ($filterCors && !CorsResponse::isCacheableHeader($headers[$i])) {
+                continue;
+            }
             // Recompute strict HSTS per request instead of replaying a previous policy or transport.
             if (stripos($headers[$i], 'Strict-Transport-Security:') === 0 && ProductionHeaders::usesStrictHsts()) {
                 continue;
