@@ -79,7 +79,9 @@ final class ProductionHeaders
     private static function settings(Config $config): array
     {
         $settings = [];
-        foreach ([...array_keys(self::NAMES), 'trusted_proxies'] as $key) {
+        $keys = array_keys(self::NAMES);
+        $keys[] = 'trusted_proxies';
+        foreach ($keys as $key) {
             $name = self::PREFIX . $key;
             $raw = getenv('PSFS_' . strtoupper(str_replace('.', '_', $name)));
             if ($raw === false || $raw === '') {
@@ -102,16 +104,25 @@ final class ProductionHeaders
             return null;
         }
         $value = trim($value);
-        return match ($key) {
-            'content_type_options' => in_array($value, ['nosniff', 'off'], true) ? $value : null,
-            'referrer_policy' => in_array($value, self::REFERRERS, true) ? $value : null,
-            'frame_options' => self::frame($value),
-            'permissions_policy' => self::permissions($value),
-            'csp', 'csp_report_only' => self::csp($value),
-            'hsts_max_age' => preg_match('/^(0|[1-9][0-9]{0,8})$/D', $value) ? 'max-age=' . $value : null,
-            'trusted_proxies' => self::proxies($value),
-            default => null,
-        };
+        switch ($key) {
+            case 'content_type_options':
+                return in_array($value, ['nosniff', 'off'], true) ? $value : null;
+            case 'referrer_policy':
+                return in_array($value, self::REFERRERS, true) ? $value : null;
+            case 'frame_options':
+                return self::frame($value);
+            case 'permissions_policy':
+                return self::permissions($value);
+            case 'csp':
+            case 'csp_report_only':
+                return self::csp($value);
+            case 'hsts_max_age':
+                return preg_match('/^(0|[1-9][0-9]{0,8})$/D', $value) ? 'max-age=' . $value : null;
+            case 'trusted_proxies':
+                return self::proxies($value);
+            default:
+                return null;
+        }
     }
 
     private static function frame(string $value): ?string

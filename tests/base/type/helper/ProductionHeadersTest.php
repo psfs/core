@@ -235,9 +235,10 @@ final class ProductionHeadersTest extends TestCase
     public function testStaticHeadOnlyGetsConfiguredHeaders(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'HEAD';
-        $_SERVER['REQUEST_URI'] = '/headers-' . bin2hex(random_bytes(6)) . '.css';
+        $fixtureUri = '/headers-' . bin2hex(random_bytes(6)) . '.css';
+        $path = WEB_DIR . $fixtureUri;
+        $_SERVER['REQUEST_URI'] = $fixtureUri;
         $this->configure(['frame_options' => 'DENY', 'referrer_policy' => 'no-referrer']);
-        $path = WEB_DIR . $_SERVER['REQUEST_URI'];
         file_put_contents($path, 'a{}');
         try {
             $response = new HeaderProbe();
