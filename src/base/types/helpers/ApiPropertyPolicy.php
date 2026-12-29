@@ -22,7 +22,7 @@ final class ApiPropertyPolicy
             }
             $rule = explode(',', $rule);
         }
-        if (!is_array($rule) || !array_is_list($rule) || count($rule) > self::LIMIT) {
+        if (!is_array($rule) || count($rule) > self::LIMIT || array_values($rule) !== $rule) {
             return null;
         }
         $aliases = self::aliases($map);
